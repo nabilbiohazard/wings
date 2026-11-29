@@ -46,7 +46,7 @@ final class Wings_Designs {
         self::$charm_terms = array_unique(array_map('intval', $ids));
         return self::$charm_terms;
     }
-    private static function is_store_charm($product) {
+    public static function is_store_charm($product) {
         $id = $product->is_type('variation') ? $product->get_parent_id() : $product->get_id();
         $ids = self::term_ids();
         return $ids && has_term($ids, 'product_cat', $id);
@@ -54,9 +54,13 @@ final class Wings_Designs {
     private static function entry($product) {
         $parent = $product->is_type('variation') ? wc_get_product($product->get_parent_id()) : $product;
         $currency = get_woocommerce_currency(); $price = (float) $product->get_price();
-        $image = wp_get_attachment_image_url($product->get_image_id() ?: $parent->get_image_id(), 'full') ?: '';
+        $artwork = apply_filters('wings_design_charm_artwork', array(
+            'image' => wp_get_attachment_image_url($product->get_image_id() ?: $parent->get_image_id(), 'full') ?: '',
+            'attachment' => array('x' => 50, 'y' => 30),
+        ), $product);
+        $image = $artwork['image'];
         return array('id' => 'woo-' . $product->get_id(), 'product_id' => $product->get_id(), 'name' => $product->get_name(), 'image' => $image,
-            'price' => $currency === 'IRR' ? $price / 10 : $price, 'category' => 'چارم‌ها', 'attachment' => array('x' => 50, 'y' => 30),
+            'price' => $currency === 'IRR' ? $price / 10 : $price, 'category' => 'چارم‌ها', 'attachment' => $artwork['attachment'],
             'available' => (bool) $image && $product->is_in_stock() && $product->is_purchasable() && $product->get_price() !== '' && (!$product->is_type('variation') || !in_array('', $product->get_variation_attributes(), true)));
     }
     private static function linked($id) {
@@ -126,7 +130,8 @@ final class Wings_Designs {
             $instances[$instance] = true; $product = self::linked($id); $pid = $product->get_id();
             $definition = isset($known[$id]) ? $known[$id] : self::entry($product);
             if (!$definition['image']) self::fail('تصویر این چارم هنوز در فروشگاه ثبت نشده است.', 409);
-            if (isset($item['charm']['image']) && $item['charm']['image'] !== $definition['image']) self::fail('تصویر یکی از چارم‌ها تغییر کرده است؛ طرح را باز کنید و دوباره بررسی کنید.', 409);
+            $legacy_png = isset($known[$id]) ? preg_replace('/\.webp$/', '.png', $definition['image']) : null;
+            if (isset($item['charm']['image']) && $item['charm']['image'] !== $definition['image'] && $item['charm']['image'] !== $legacy_png) self::fail('تصویر یکی از چارم‌ها تغییر کرده است؛ طرح را باز کنید و دوباره بررسی کنید.', 409);
             if (!isset($components[$pid])) $components[$pid] = array('product' => $product, 'count' => 0, 'names' => array());
             $components[$pid]['count']++; $components[$pid]['names'][$id] = $definition['name'];
             $price = (float) $product->get_price();

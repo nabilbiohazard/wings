@@ -1,4 +1,5 @@
 import { parseCharmLayout } from "./charm-layout";
+import { parseCharmArtwork } from "./charm-artwork";
 import type { Product } from "./types";
 
 function safeDecode(value: string) {
@@ -31,6 +32,7 @@ function toToman(value?: string | number | null, currency = "IRR"): number {
 type WooPrice = string | number | null;
 
 interface WooProduct {
+  wings_charm_artwork?: unknown;
   meta_data?: { key: string; value: unknown }[];
   id: string | number;
   type?: string;
@@ -128,6 +130,7 @@ export function mapWooProduct(product: WooProduct): Product {
   return {
     id: Number(product.id),
     charmLayout,
+    charmArtwork: parseCharmArtwork(product.wings_charm_artwork),
     type: product.type,
 
     name: product.name ?? "",

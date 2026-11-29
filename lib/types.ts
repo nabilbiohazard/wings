@@ -1,4 +1,5 @@
 import type { CharmLayout } from "./charm-layout";
+import type { CharmArtwork } from "./charm-artwork";
 export type Category = "all" | string;
 
 
@@ -8,6 +9,7 @@ export type Category = "all" | string;
 
 export type Product = {
   charmLayout?: CharmLayout;
+  charmArtwork?: CharmArtwork;
 
   id: number;
 

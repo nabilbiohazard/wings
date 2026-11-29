@@ -7,6 +7,7 @@ import type { CartItem, Customer } from "@/lib/commerce-types";
 
 type CommerceContext = {
   customer: Customer | null;
+  previewLogin: boolean;
   loading: boolean;
   error: string;
   cart: CartItem[];
@@ -18,7 +19,6 @@ type CommerceContext = {
   logout: () => Promise<void>;
 };
 const Context = createContext<CommerceContext | null>(null);
-const storageKey = "wings-cart-v1";
 
 export function useCommerce() {
   const context = useContext(Context);
@@ -26,7 +26,14 @@ export function useCommerce() {
   return context;
 }
 
-export function CommerceProvider({ children }: { children: React.ReactNode }) {
+export function CommerceProvider({
+  children,
+  previewLogin,
+}: {
+  children: React.ReactNode;
+  previewLogin: boolean;
+}) {
+  const storageKey = previewLogin ? "wings-preview-cart-v1" : "wings-cart-v1";
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [loading, setLoading] = useState(true);
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -54,6 +61,16 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
         const data = await response.json();
         if (!response.ok)
           throw new Error(data.message || "اتصال حساب کاربری انجام نشد.");
+        if (previewLogin) {
+          if (active) {
+            identity.current = data.customer.id;
+            setCustomer(data.customer);
+            setCart(
+              stored.owner === data.customer.id ? validCart(stored.items) : guest,
+            );
+          }
+          return;
+        }
         const remote = await commerce<{ items: CartItem[] }>("cart").catch(
           (failure) => {
             if (active) setError(failure.message);
@@ -101,7 +118,7 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [previewLogin, storageKey]);
 
   useEffect(() => {
     if (loading || !ready.current) return;
@@ -113,7 +130,7 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
     } catch {
       /* Cart remains usable when browser storage is disabled. */
     }
-    if (!customer) return;
+    if (!customer || previewLogin) return;
     const owner = customer.id;
     const timer = setTimeout(() => {
       queue.current = queue.current.then(async () => {
@@ -161,14 +178,16 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
       });
     }, 400);
     return () => clearTimeout(timer);
-  }, [cart, customer, loading]);
+  }, [cart, customer, loading, previewLogin, storageKey]);
 
   async function loggedIn(next: Customer) {
     const guest = identity.current === null ? cart : [];
     setLoading(true);
     try {
       await queue.current;
-      const remote = await commerce<{ items: CartItem[] }>("cart");
+      const remote = previewLogin
+        ? { items: [] }
+        : await commerce<{ items: CartItem[] }>("cart");
       const merged = new Map(
         validCart(remote.items).map((item) => [cartKey(item), item]),
       );
@@ -186,7 +205,7 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
     setLoading(true);
     try {
       await queue.current;
-      if (customer) {
+      if (customer && !previewLogin) {
         // Flush a cart edit even if logout happened before the debounce timer fired.
         await commerce(
           "cart",
@@ -238,6 +257,7 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
     <Context.Provider
       value={{
         customer,
+        previewLogin,
         loading,
         cart,
         error,

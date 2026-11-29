@@ -5,6 +5,8 @@ import {
   CommerceError,
   cookieOptions,
   failure,
+  previewCookie,
+  previewLoginEnabled,
   readBody,
   requireSameOrigin,
   sessionAge,
@@ -15,6 +17,9 @@ import type { Customer } from "@/lib/commerce-types";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ path: string[] }> };
+const challengeLengthCookie = "wings_otp_length";
+const linkChallengeCookie = "wings_otp_link";
+const linkLengthCookie = "wings_otp_link_length";
 const allowed: Record<string, string[]> = {
   me: ["GET", "PATCH"],
   addresses: ["GET", "POST"],
@@ -33,7 +38,87 @@ async function handle(request: Request, context: Context) {
     const method = request.method;
     if (method !== "GET") requireSameOrigin(request);
     const jar = await cookies();
-    if (path === "auth/request" && method === "POST") {
+    function clearChallenges() {
+      jar.delete(challengeCookie);
+      jar.delete(challengeLengthCookie);
+      jar.delete(linkChallengeCookie);
+      jar.delete(linkLengthCookie);
+    }
+    async function openSession(result: { token: string; customer: Customer }) {
+      if (jar.has(sessionCookie))
+        await bridge("auth/logout", request, "POST", {}).catch(() => undefined);
+      jar.set(sessionCookie, result.token, { ...cookieOptions, maxAge: sessionAge });
+      clearChallenges();
+      return Response.json(
+        { customer: result.customer },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    const previewLogin = previewLoginEnabled();
+    const authenticated =
+      !path.startsWith("products/") &&
+      !path.startsWith("designs/") &&
+      path !== "locations";
+
+    if (previewLogin && authenticated) {
+      const headers = { "Cache-Control": "no-store" };
+      if (path === "auth/preview" && method === "POST") {
+        const body = await readBody(request);
+        const phone =
+          typeof body.phone === "string" ? normalizePhone(body.phone) : null;
+        if (!phone)
+          throw new CommerceError("شماره موبایل معتبر وارد کنید.", 400);
+        // This cookie only identifies the local preview and is never sent to WordPress.
+        jar.set(previewCookie, phone, { ...cookieOptions, maxAge: sessionAge });
+        return Response.json({ customer: previewCustomer(phone) }, { headers });
+      }
+      if (path === "auth/logout" && method === "POST") {
+        jar.delete(previewCookie);
+        return Response.json({ success: true }, { headers });
+      }
+      const phone = normalizePhone(jar.get(previewCookie)?.value ?? "");
+      if (path === "me" && method === "GET") {
+        if (!phone) throw new CommerceError("ابتدا وارد حساب شوید.", 401);
+        return Response.json({ customer: previewCustomer(phone) }, { headers });
+      }
+      if (path === "orders" && method === "GET" && phone) {
+        return Response.json({ orders: [], total: 0, pages: 1 }, { headers });
+      }
+      throw new CommerceError("این بخش به اتصال حساب فروشگاه نیاز دارد.", 503);
+    }
+
+    if (path === "auth/options" && method === "GET") {
+      const options = !process.env.WINGS_BRIDGE_URL
+        ? { password: true, sms: false }
+        : await bridge<{ password: boolean; sms: boolean }>(
+            path, request, "GET", undefined, false,
+          ).catch((error) => {
+            if (error instanceof CommerceError && error.status === 404)
+              return { password: false, sms: true };
+            throw error;
+          });
+      return Response.json(options, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (
+      method === "POST" &&
+      ["auth/login", "auth/register", "auth/change-password"].includes(path)
+    ) {
+      const result = await bridge<{ token: string; customer: Customer }>(
+        path, request, method, await readBody(request), path === "auth/change-password",
+      );
+      return await openSession(result);
+    }
+    if (
+      method === "POST" &&
+      (path === "auth/forgot-password" || path === "auth/reset-password")
+    ) {
+      await bridge(path, request, method, await readBody(request), false);
+      return Response.json({ success: true }, { headers: { "Cache-Control": "no-store" } });
+    }
+    const linkingPhone = path.startsWith("auth/phone/");
+    const otpCookie = linkingPhone ? linkChallengeCookie : challengeCookie;
+    const lengthCookie = linkingPhone ? linkLengthCookie : challengeLengthCookie;
+    if (method === "POST" && (path === "auth/request" || path === "auth/phone/request")) {
       const body = await readBody(request);
       const phone =
         typeof body.phone === "string" ? normalizePhone(body.phone) : null;
@@ -42,8 +127,8 @@ async function handle(request: Request, context: Context) {
         challenge: string;
         retry_after: number;
         code_length?: number;
-      }>("auth/request", request, "POST", { phone }, false);
-      jar.set(challengeCookie, result.challenge, {
+      }>(path, request, "POST", { phone }, linkingPhone);
+      jar.set(otpCookie, result.challenge, {
         ...cookieOptions,
         maxAge: 300,
       });
@@ -54,22 +139,22 @@ async function handle(request: Request, context: Context) {
           ? result.code_length!
           : null;
       if (length)
-        jar.set("wings_otp_length", String(length), {
+        jar.set(lengthCookie, String(length), {
           ...cookieOptions,
           maxAge: 300,
         });
-      else jar.delete("wings_otp_length");
+      else jar.delete(lengthCookie);
       return Response.json(
         { retry_after: result.retry_after, code_length: length },
         { headers: { "Cache-Control": "no-store" } },
       );
     }
-    if (path === "auth/verify" && method === "POST") {
+    if (method === "POST" && (path === "auth/verify" || path === "auth/phone/verify")) {
       const body = await readBody(request);
       const code =
         typeof body.code === "string" ? digits(body.code.trim()) : "";
-      const challenge = jar.get(challengeCookie)?.value;
-      const expectedLength = Number(jar.get("wings_otp_length")?.value || 0);
+      const challenge = jar.get(otpCookie)?.value;
+      const expectedLength = Number(jar.get(lengthCookie)?.value || 0);
       if (
         !challenge ||
         !/^\d{4,10}$/.test(code) ||
@@ -81,6 +166,14 @@ async function handle(request: Request, context: Context) {
           "کد پیامک‌شده را کامل وارد کنید یا دوباره کد بگیرید.",
           400,
         );
+      if (linkingPhone) {
+        const { customer } = await bridge<{ customer: Customer }>(
+          path, request, "POST", { code, challenge, current_password: body.current_password },
+        );
+        jar.delete(otpCookie);
+        jar.delete(lengthCookie);
+        return Response.json({ customer }, { headers: { "Cache-Control": "no-store" } });
+      }
       const result = await bridge<{ token: string; customer: Customer }>(
         "auth/verify",
         request,
@@ -88,19 +181,7 @@ async function handle(request: Request, context: Context) {
         { code, challenge },
         false,
       );
-      // Rotate the old session when the browser logs into another account.
-      if (jar.has(sessionCookie))
-        await bridge("auth/logout", request, "POST", {}).catch(() => undefined);
-      jar.set(sessionCookie, result.token, {
-        ...cookieOptions,
-        maxAge: sessionAge,
-      });
-      jar.delete(challengeCookie);
-      jar.delete("wings_otp_length");
-      return Response.json(
-        { customer: result.customer },
-        { headers: { "Cache-Control": "no-store" } },
-      );
+      return await openSession(result);
     }
     if (path === "auth/logout" && method === "POST") {
       if (jar.has(sessionCookie)) {
@@ -112,8 +193,7 @@ async function handle(request: Request, context: Context) {
         }
       }
       jar.delete(sessionCookie);
-      jar.delete(challengeCookie);
-      jar.delete("wings_otp_length");
+      clearChallenges();
       return Response.json(
         { success: true },
         { headers: { "Cache-Control": "no-store" } },
@@ -197,15 +277,18 @@ async function handle(request: Request, context: Context) {
       request,
       method,
       body,
-      !path.startsWith("products/") &&
-        !path.startsWith("designs/") &&
-        path !== "locations",
+      authenticated,
     );
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return failure(error);
   }
 }
+
+function previewCustomer(phone: string): Customer {
+  return { id: -Number(phone), phone, first_name: "", last_name: "", email: "" };
+}
+
 export const GET = handle;
 export const POST = handle;
 export const PATCH = handle;

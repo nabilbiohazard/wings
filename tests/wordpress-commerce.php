@@ -7,6 +7,13 @@ define('WINGS_BRIDGE_SECRET', str_repeat('s', 48));
 define('WINGS_MELIPAYAMAK_USERNAME', 'test'); define('WINGS_MELIPAYAMAK_PASSWORD', 'test'); define('WINGS_MELIPAYAMAK_BODY_ID', 42);
 function register_activation_hook($file, $fn) {} function register_deactivation_hook($file, $fn) {}
 function add_action($name, $fn, $priority = 10) { $GLOBALS['hooks'][$name][]=$fn; }
+function add_filter($name, $fn, $priority = 10, $accepted_args = 1) { $GLOBALS['filters'][$name][] = array($fn, $accepted_args); }
+function apply_filters($name, $value, ...$args) {
+    foreach ($GLOBALS['filters'][$name] ?? array() as [$fn, $accepted_args]) {
+        $value = $fn(...array_slice(array_merge(array($value), $args), 0, $accepted_args));
+    }
+    return $value;
+}
 function remove_action($name,$fn,$priority=10) { $GLOBALS['hooks'][$name]=array_filter($GLOBALS['hooks'][$name] ?? array(),function($entry)use($fn){return $entry!==$fn;}); }
 function get_option($key,$default=null) { return $key === 'wings_schema' ? Wings_Commerce::VERSION : ($GLOBALS['options'][$key] ?? $default); }
 function wp_get_post_terms($id=0){return $GLOBALS['product_terms'][$id] ?? array();}
@@ -25,6 +32,7 @@ function wc_variation_attribute_name($name) { return 'attribute_' . sanitize_tit
 function wp_hash($v) { return hash_hmac('sha256', $v, 'test-salt'); }
 function wp_strip_all_tags($v) { return strip_tags($v); }
 function wp_parse_url($v){return parse_url($v);}
+function esc_url_raw($v, $protocols = array()) { return filter_var($v, FILTER_VALIDATE_URL) ? $v : ''; }
 function wp_set_current_user($uid) { $GLOBALS['current_user'] = $uid; }
 function wp_generate_password() { return 'random-test-password'; }
 function do_action($name,...$args) {foreach($GLOBALS['hooks'][$name] ?? array() as $fn) $fn(...$args);}
@@ -33,9 +41,38 @@ function get_users($query) { return array_values(array_filter($GLOBALS['users'],
 function get_userdata($id) { return $GLOBALS['users'][$id] ?? false; }
 function user_can($user, $cap) { return in_array('administrator', $user->roles, true) || in_array('shop_manager', $user->roles, true); }
 function username_exists($name) { foreach ($GLOBALS['users'] as $user) if ($user->user_login === $name) return $user->ID; return false; }
-function wp_insert_user($data) { $id = count($GLOBALS['users']) + 1; $GLOBALS['users'][$id] = (object) array('ID'=>$id, 'user_login'=>$data['user_login'], 'roles'=>array($data['role'])); return $id; }
+function wp_insert_user($data) {
+    $id = count($GLOBALS['users']) + 1;
+    $user = (object) array('ID' => $id, 'user_login' => $data['user_login'], 'user_email' => $data['user_email'] ?? '',
+        'user_pass' => password_hash($data['user_pass'] ?? 'fake-password', PASSWORD_BCRYPT, array('cost' => 4)),
+        'roles' => array($data['role']));
+    $GLOBALS['users'][$id] = $user;
+    $GLOBALS['meta'][$id] = ($data['meta_input'] ?? array()) + array('first_name' => $data['first_name'] ?? 'نیلوفر', 'last_name' => $data['last_name'] ?? 'احمدی');
+    return $id;
+}
+function get_user_by($field, $value) {
+    foreach ($GLOBALS['users'] as $user) if (($user->{'user_' . $field} ?? '') === $value) return $user;
+    return false;
+}
+function email_exists($email) { $user = get_user_by('email', $email); return $user ? $user->ID : false; }
+function wp_check_password($plain, $hash, $id) { return password_verify($plain, $hash); }
+function wp_authenticate($email, $password) {
+    $user = get_user_by('email', $email);
+    return $user && wp_check_password($password, $user->user_pass, $user->ID) ? $user : new WP_Error('bad_login');
+}
+function wp_set_password($password, $id) {
+    $GLOBALS['users'][$id]->user_pass = password_hash($password, PASSWORD_BCRYPT, array('cost' => 4));
+    unset($GLOBALS['reset_keys'][$id]);
+}
+function get_password_reset_key($user) { return $GLOBALS['reset_keys'][$user->ID] = bin2hex(random_bytes(10)); }
+function check_password_reset_key($key, $login) {
+    $user = get_user_by('login', $login);
+    return $user && ($GLOBALS['reset_keys'][$user->ID] ?? '') === $key ? $user : new WP_Error('bad_key');
+}
+function reset_password($user, $password) { wp_set_password($password, $user->ID); }
+function wp_mail($email, $subject, $body) { $GLOBALS['mail'][] = array('email' => $email, 'body' => $body); return true; }
 function get_user_meta($id, $key, $single = true) { return $GLOBALS['meta'][$id][$key] ?? ''; }
-function update_user_meta($id, $key, $value) { $GLOBALS['meta'][$id][$key] = $value; }
+function update_user_meta($id, $key, $value) { $GLOBALS['meta'][$id][$key] = $value; return true; }
 function is_wp_error($v) { return $v instanceof WP_Error; }
 function wp_remote_post($url, $args) {
     if (strpos($url, 'https://console.melipayamak.com/api/send/otp/') === 0) {
@@ -89,7 +126,13 @@ class FakeDB {
 define('ARRAY_A','ARRAY_A');
 class WC_Customer {
     private $id; function __construct($id) {$this->id=$id;}
-    function get_first_name() {return 'نیلوفر';} function get_last_name() {return 'احمدی';} function get_email() {return 'niloofar@example.com';}
+    function get_first_name() {return get_user_meta($this->id, 'first_name', true);}
+    function get_last_name() {return get_user_meta($this->id, 'last_name', true);}
+    function get_email() {return get_userdata($this->id)->user_email ?? 'niloofar@example.com';}
+    function get_billing_email() {return get_user_meta($this->id, 'billing_email', true) ?: 'niloofar@example.com';}
+    function set_first_name($name) {update_user_meta($this->id, 'first_name', $name);}
+    function set_last_name($name) {update_user_meta($this->id, 'last_name', $name);}
+    function set_billing_email($email) {update_user_meta($this->id, 'billing_email', $email);}
     function __call($name,$args){return null;}
 }
 class FakeCountries { function get_states($country) {return array('THR'=>'تهران','ESF'=>'اصفهان');} }
@@ -98,6 +141,9 @@ function get_woocommerce_currency() {return 'IRR';}
 function wc_get_product($id) {return $GLOBALS['products'][$id] ?? false;}
 function wc_get_order($id) {return $GLOBALS['orders'][$id] ?? false;}
 class FakeProduct {
+    function get_meta($key, $single = true) {
+        return $key === '_wings_charm_layout' ? ($GLOBALS['product_layouts'][$this->get_id()] ?? '') : '';
+    }
     public $id; public $type; public $parent; public $stock;
     function __construct($id,$type='simple',$parent=0,$stock=5) {$this->id=$id;$this->type=$type;$this->parent=$parent;$this->stock=$stock;}
     function get_id(){return $this->id;} function get_status(){return 'publish';} function is_type($type){return in_array($this->type,(array)$type,true);}
@@ -304,7 +350,14 @@ check(!in_array('clover',$ids,true) && !in_array('woo-50',$ids,true),'Static sam
 $unavailable=array_values(array_filter($dynamic->data['charms'],function($item){return $item['id']==='woo-41';}))[0];
 check($unavailable['available']===false,'Out-of-stock charm cannot be selected');
 check(in_array('woo-43',$ids,true),'Fixed variation of a charm product is included');
-$newDesign=array('version'=>1,'product'=>array('id'=>10,'image'=>'/images/product-placeholder.jpg'),'charms'=>array(array('instanceId'=>'store-charm','charm'=>array('id'=>'woo-40','image'=>'https://store.example/images/40.png'),'x'=>300,'y'=>400,'rotation'=>0)));
+$baseImage = 'https://store.example/images/base.png';
+$GLOBALS['product_layouts'][10] = array('version' => 1, 'image' => $baseImage, 'maxCharms' => 4, 'slots' => array(
+    array('x' => 300, 'y' => 400, 'rotation' => 0),
+    array('x' => 300.25, 'y' => 500.75, 'rotation' => -27.5),
+    array('x' => 95, 'y' => 225, 'rotation' => 180),
+    array('x' => 301.25, 'y' => 500.75, 'rotation' => -27.5),
+));
+$newDesign=array('version'=>1,'product'=>array('id'=>10,'image'=>$baseImage),'charms'=>array(array('instanceId'=>'store-charm','charm'=>array('id'=>'woo-40','image'=>'https://store.example/images/40.png'),'x'=>300,'y'=>400,'rotation'=>0)));
 $item=call_route('designs/prepare','POST',array('id'=>10,'quantity'=>1,'design'=>$newDesign));
 check(status($item)===200 && $item->data['item']['price']===35000.0,'Dynamic charm can be added to a design without a manual SKU mapping');
 check($item->data['item']['design']['charms'][0]['charm']['product_id']===40,'Dynamic charm resolves its exact WooCommerce product ID');
@@ -326,7 +379,7 @@ check(status(call_route('auth/request','POST',array('phone'=>'09120001235')))===
 $GLOBALS['options']['wings_sms_provider']='pattern';
 
 $GLOBALS['options']['wings_charm_products']=array('clover'=>'40');
-$design=array('version'=>1,'product'=>array('id'=>10,'image'=>'/images/product-placeholder.jpg'), 'charms'=>array(
+$design=array('version'=>1,'product'=>array('id'=>10,'image'=>$baseImage), 'charms'=>array(
     array('instanceId'=>'first-charm','charm'=>array('id'=>'clover','price'=>1),'x'=>300.25,'y'=>500.75,'rotation'=>-27.5),
     array('instanceId'=>'second-charm','charm'=>array('id'=>'clover'),'x'=>95,'y'=>225,'rotation'=>180)));
 $line=array('id'=>10,'quantity'=>1,'design'=>$design);
@@ -398,4 +451,49 @@ WC()->cart->saved_items=array(array('data'=>$GLOBALS['products'][10],'quantity'=
 $restoredOrder=call_route('checkout/order','POST',array('quote_id'=>$restoredQuote->data['id'],'idempotency_key'=>'d36b2367-7875-4446-a93a-c88f386fe2e5'),$token);
 check(status($restoredOrder)===200,'Fresh order request restores then clears old WooCommerce cart before rebuilding quoted items');
 check(count(end($GLOBALS['orders'])->values['items'])===1,'Order contains only requested products, without restored stale cart items');
+
+$GLOBALS['options']['wings_login_mode'] = 'password';
+$GLOBALS['options']['wings_storefront_url'] = 'https://shop.example.test';
+$signup = array('email' => 'New.Customer@Example.test', 'password' => 'Start-test-password!',
+    'phone' => '۰۹۱۲۳۴۵۶۷۸۹', 'first_name' => 'آوا', 'last_name' => 'محمدی');
+check(call_route('auth/options')->data === array('password' => true, 'sms' => false), 'Password mode works without an SMS provider');
+check(status(call_route('auth/request', 'POST', array('phone' => '09123456789'))) === 403, 'Password mode disables OTP');
+$registration = call_route('auth/register', 'POST', $signup);
+check(status($registration) === 200, 'Registration creates a customer session without SMS');
+$account = $registration->data['customer'];
+$accountToken = $registration->data['token'];
+$accountId = $account['id'];
+$loginEmail = 'new.customer@example.test';
+check($account['phone'] === '09123456789' && !$account['phone_verified'] && $account['first_name'] === 'آوا', 'Registration saves customer profile without treating the contact phone as verified');
+check(get_userdata($accountId)->roles === array('customer') && get_userdata($accountId)->user_email === $loginEmail, 'The WordPress user owns the normalized login email and has the customer role');
+check(status(call_route('auth/register', 'POST', $signup)) === 409, 'Registration refuses to claim an existing login email');
+$updated = call_route('me', 'PATCH', array('first_name' => 'آوا', 'last_name' => 'محمدی', 'email' => 'orders@example.test', 'phone' => '09123456789'), $accountToken);
+check(status($updated) === 200 && $updated->data['customer']['email'] === 'orders@example.test' && $updated->data['customer']['login_email'] === $loginEmail, 'Profile updates the order contact without changing the login email');
+
+$credentials = array('email' => $loginEmail, 'password' => $signup['password']);
+check(status(call_route('auth/login', 'POST', array('email' => $loginEmail, 'password' => 'incorrect'))) === 401, 'Incorrect password is rejected');
+$secondSession = call_route('auth/login', 'POST', $credentials)->data['token'];
+$changed = call_route('auth/change-password', 'POST', array('current_password' => $credentials['password'], 'password' => 'Changed-test-password!'), $accountToken);
+check(status($changed) === 200 && status(call_route('me', 'GET', array(), $changed->data['token'])) === 200, 'Changing the password issues a replacement session');
+check(status(call_route('me', 'GET', array(), $secondSession)) === 401, 'Changing the password revokes sessions on other devices');
+check(status(call_route('auth/forgot-password', 'POST', array('email' => $loginEmail))) === 200 && count($GLOBALS['mail']) === 1, 'Recovery sends a link to the WordPress login email');
+$message = end($GLOBALS['mail']);
+check($message['email'] === $loginEmail && strpos($message['body'], 'https://shop.example.test/account/reset-password#') !== false, 'Recovery goes to the configured headless storefront');
+$reset = array('login' => get_userdata($accountId)->user_login, 'key' => $GLOBALS['reset_keys'][$accountId], 'password' => 'Reset-test-password!');
+check(status(call_route('auth/reset-password', 'POST', $reset)) === 200, 'WordPress reset key changes the customer password');
+check(status(call_route('auth/reset-password', 'POST', $reset)) === 400, 'Used reset links cannot be replayed');
+check(status(call_route('me', 'GET', array(), $changed->data['token'])) === 401, 'Password recovery invalidates previous sessions');
+$accountToken = call_route('auth/login', 'POST', array('email' => $loginEmail, 'password' => $reset['password']))->data['token'];
+
+$GLOBALS['options']['wings_login_mode'] = 'both';
+$GLOBALS['options']['wings_sms_provider'] = 'pattern';
+check(status(call_route('auth/phone/request', 'POST', array('phone' => $account['phone']))) === 401, 'Linking a mobile number requires a customer session');
+$link = call_route('auth/phone/request', 'POST', array('phone' => $account['phone']), $accountToken);
+check(status($link) === 200, 'A signed-in customer can request a phone-linking code');
+$sms = end($GLOBALS['sms']);
+$linkCode = array('challenge' => $link->data['challenge'], 'code' => $sms['text'], 'current_password' => $reset['password']);
+check(status(call_route('auth/verify', 'POST', $linkCode)) === 401, 'A phone-linking challenge cannot be used as a login challenge');
+$linked = call_route('auth/phone/verify', 'POST', $linkCode, $accountToken);
+check(status($linked) === 200 && $linked->data['customer']['phone_verified'], 'Verifying the phone enables SMS for the same customer account');
+check(private_call('customer_for_phone', $account['phone']) === $accountId, 'SMS and password resolve to the same WooCommerce customer after linking');
 echo "\n".$passed." total WordPress checks passed.\n";

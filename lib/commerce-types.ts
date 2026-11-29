@@ -1,6 +1,10 @@
 export type Customer = {
   id: number;
   phone: string;
+  phone_verified?: boolean;
+  login_email?: string;
+  password_enabled?: boolean;
+  sms_enabled?: boolean;
   first_name: string;
   last_name: string;
   email: string;

@@ -68,4 +68,9 @@ test("WordPress plugin PHP files parse successfully", () => {
       fs.readFileSync(`wordpress/wings-commerce/${file}`, "utf8"),
       file,
     );
+  for (const file of ["wings-charm-anchor.php", "editor.php"])
+    parser.parseCode(
+      fs.readFileSync(`wordpress/wings-charm-anchor/${file}`, "utf8"),
+      file,
+    );
 });

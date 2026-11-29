@@ -1,0 +1,121 @@
+#wings-charm-anchor {
+  max-width: 1040px;
+}
+
+.wings-anchor-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 660px) minmax(240px, 300px);
+  align-items: start;
+  gap: 24px;
+  margin-top: 20px;
+}
+
+.wings-anchor-stage {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  touch-action: none;
+  background: repeating-conic-gradient(#e3e7eb 0% 25%, #fff 0% 50%) 0 / 20px
+    20px;
+  border: 1px solid #c3c4c7;
+  border-radius: 6px;
+}
+
+.wings-anchor-stage:focus-visible {
+  outline: 2px solid #2271b1;
+  outline-offset: 2px;
+}
+
+.wings-anchor-stage canvas {
+  position: absolute;
+  aspect-ratio: 1;
+  cursor: grab;
+  touch-action: none;
+}
+
+.wings-anchor-stage[data-tool="move"] canvas:active {
+  cursor: grabbing;
+}
+
+.wings-anchor-stage:not([data-tool="move"]) canvas {
+  cursor: crosshair;
+}
+
+.wings-anchor-target {
+  position: absolute;
+  pointer-events: none;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  border: 2px solid #b91457;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.wings-anchor-target::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  background: #b91457;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #fff;
+}
+
+.wings-anchor-controls {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #c3c4c7;
+  border-radius: 6px;
+}
+
+.wings-anchor-controls fieldset {
+  margin-top: 6px;
+  display: grid;
+  gap: 6px;
+}
+
+.wings-anchor-controls legend {
+  font-weight: 600;
+  margin-bottom: 5px;
+}
+
+.wings-anchor-controls p {
+  margin: 0;
+}
+
+.wings-anchor-size {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4ch;
+  gap: 10px;
+  align-items: center;
+}
+
+.wings-anchor-size input {
+  width: 100%;
+  margin: 0;
+}
+
+.wings-anchor-size [data-scale-value] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.wings-anchor-controls [data-error="true"] {
+  color: #b32d2e;
+}
+
+.wings-anchor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 782px) {
+  .wings-anchor-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

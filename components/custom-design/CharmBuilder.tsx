@@ -112,13 +112,17 @@ export function CharmBuilder({
       });
     return () => controller.abort();
   }, []);
-  const charmPrices = Object.fromEntries(
-    paletteCharms.map((charm) => [charm.id, charm.price]),
+  const currentCharms = new Map(
+    paletteCharms.map((charm) => [charm.id, charm]),
   );
   const [step, setStep] = useState<StudioStep>(initialCharms.length ? 3 : 1);
   const [saveConfirmationOpen, setSaveConfirmationOpen] = useState(false);
-  const [placedCharms, setPlacedCharms] =
+  const [placedState, setPlacedCharms] =
     useState<PlacedCharm[]>(startingCharms);
+  const placedCharms = placedState.map((item) => {
+    const current = currentCharms.get(item.charm.id);
+    return current?.image ? { ...item, charm: current } : item;
+  });
   const savedDesigns = useSavedDesigns();
   const { openPanel } = useShop();
   const designSaved = Boolean(
@@ -544,10 +548,10 @@ export function CharmBuilder({
 
   const hasCompletePricing =
     placedCharms.length > 0 &&
-    placedCharms.every((item) => charmPrices[item.charm.id] != null);
+    placedCharms.every((item) => currentCharms.get(item.charm.id)?.price != null);
 
   const total = placedCharms.reduce(
-    (sum, item) => sum + (charmPrices[item.charm.id] ?? 0),
+    (sum, item) => sum + (currentCharms.get(item.charm.id)?.price ?? 0),
     0,
   );
 

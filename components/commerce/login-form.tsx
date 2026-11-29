@@ -6,9 +6,10 @@ import { commerce } from "@/lib/commerce-client";
 import { digits, normalizePhone } from "@/lib/commerce-types";
 import type { Customer } from "@/lib/commerce-types";
 import { useCommerce } from "./provider";
+import { PasswordAuthForm } from "./password-auth-form";
 
 export function LoginForm({ onSuccess }: { onSuccess?: () => void }) {
-  const { customer, loading, loggedIn } = useCommerce();
+  const { customer, loading, loggedIn, previewLogin } = useCommerce();
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [codeLength, setCodeLength] = useState<number | null>(4);
@@ -16,6 +17,18 @@ export function LoginForm({ onSuccess }: { onSuccess?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [seconds, setSeconds] = useState(0);
+  const [options, setOptions] = useState<{ password: boolean; sms: boolean }>();
+  const [useSms, setUseSms] = useState(false);
+  const phoneButton = previewLogin ? "ورود" : "دریافت کد ورود";
+  const phoneBusy = previewLogin ? "در حال ورود…" : "در حال ارسال…";
+  useEffect(() => {
+    if (previewLogin || loading || customer) return;
+    let active = true;
+    void commerce<{ password: boolean; sms: boolean }>("auth/options")
+      .then((result) => { if (active) setOptions(result); })
+      .catch(() => { if (active) setOptions({ password: true, sms: false }); });
+    return () => { active = false; };
+  }, [previewLogin, loading, customer]);
   useEffect(() => {
     if (!seconds) return;
     const timer = setTimeout(
@@ -33,6 +46,15 @@ export function LoginForm({ onSuccess }: { onSuccess?: () => void }) {
     setBusy(true);
     setError("");
     try {
+      if (previewLogin) {
+        const { customer } = await commerce<{ customer: Customer }>(
+          "auth/preview",
+          { phone: normalized },
+        );
+        await loggedIn(customer);
+        onSuccess?.();
+        return;
+      }
       const result = await commerce<{
         retry_after: number;
         code_length?: number | null;
@@ -87,16 +109,34 @@ export function LoginForm({ onSuccess }: { onSuccess?: () => void }) {
         </Link>
       </div>
     );
+  if (!previewLogin && !options)
+    return <p className="py-8 text-center text-sm" role="status">در حال دریافت روش‌های ورود…</p>;
+  if (!previewLogin && options?.password && !useSms)
+    return (
+      <div className="mx-auto max-w-md space-y-5 py-4">
+        <PasswordAuthForm onSuccess={onSuccess} />
+        {options.sms && (
+          <button className="commerce-secondary w-full" type="button" onClick={() => setUseSms(true)}>
+            ورود با پیامک
+          </button>
+        )}
+      </div>
+    );
   return (
     <div className="mx-auto max-w-md space-y-5 py-4">
       <div>
-        <h2 className="text-xl font-medium">ورود / ساخت حساب</h2>
+        <h2 className="text-xl font-medium">
+          {previewLogin ? "ورود آزمایشی" : "ورود / ساخت حساب"}
+        </h2>
         <p className="mt-3 text-sm leading-7 text-[#8b777d]">
-          با شماره موبایل وارد شوید. اگر حساب ندارید، حساب شما پس از تأیید شماره
-          ساخته می‌شود.
+          {previewLogin
+            ? "برای ورود به حساب آزمایشی، شماره موبایل را وارد کنید."
+            : options?.password
+              ? "برای ورود پیامکی به حساب ساخته‌شده با ایمیل، ابتدا در اطلاعات حساب شماره را تأیید کنید."
+              : "با شماره موبایل وارد شوید. اگر حساب ندارید، حساب شما پس از تأیید شماره ساخته می‌شود."}
         </p>
       </div>
-      {step === "phone" ? (
+      {previewLogin || step === "phone" ? (
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -120,7 +160,7 @@ export function LoginForm({ onSuccess }: { onSuccess?: () => void }) {
             />
           </label>
           <button className="commerce-button w-full" disabled={busy}>
-            {busy ? "در حال ارسال…" : "دریافت کد ورود"}
+            {busy ? phoneBusy : phoneButton}
           </button>
         </form>
       ) : (
@@ -185,6 +225,16 @@ export function LoginForm({ onSuccess }: { onSuccess?: () => void }) {
         <p className="commerce-error" role="alert">
           {error}
         </p>
+      )}
+      {!previewLogin && options?.password && (
+        <button className="commerce-secondary w-full" type="button" disabled={busy} onClick={() => {
+          setUseSms(false);
+          setStep("phone");
+          setCode("");
+          setError("");
+        }}>
+          ورود با ایمیل و رمز عبور
+        </button>
       )}
     </div>
   );

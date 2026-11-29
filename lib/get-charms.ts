@@ -3,6 +3,7 @@ import woo from "./woocommerce";
 import { getProducts } from "./get-products";
 import { charmCategoryIds, isCharmProduct } from "./charm-products";
 import type { CharmCategory } from "./charm-products";
+import { parseCharmArtwork } from "./charm-artwork";
 import type { CharmData } from "@/components/custom-design/Charm";
 
 type WooVariation = {
@@ -12,6 +13,7 @@ type WooVariation = {
   stock_status: string;
   purchasable?: boolean;
   image?: { src?: string };
+  wings_charm_artwork?: unknown;
   attributes: { name: string; option: string }[];
 };
 async function pages<T>(
@@ -49,7 +51,8 @@ export async function getCharms(): Promise<CharmData[]> {
         for (const variation of variations.filter(
           (item) => item.status === "publish",
         )) {
-          const src = variation.image?.src || image;
+          const artwork = parseCharmArtwork(variation.wings_charm_artwork);
+          const src = artwork?.image || variation.image?.src || image;
           result.push({
             id: `woo-${variation.id}`,
             product_id: variation.id,
@@ -57,7 +60,7 @@ export async function getCharms(): Promise<CharmData[]> {
             image: src,
             price: Number(variation.price) / 10,
             category: "چارم‌ها",
-            attachment: { x: 50, y: 30 },
+            attachment: artwork?.attachment ?? { x: 50, y: 30 },
             available:
               Boolean(src) &&
               variation.price !== "" &&
@@ -67,16 +70,17 @@ export async function getCharms(): Promise<CharmData[]> {
           });
         }
       } else if (!product.type || product.type === "simple") {
+        const src = product.charmArtwork?.image || image;
         result.push({
           id: `woo-${product.id}`,
           product_id: product.id,
           name: product.name,
-          image,
+          image: src,
           price: product.price,
           category: "چارم‌ها",
-          attachment: { x: 50, y: 30 },
+          attachment: product.charmArtwork?.attachment ?? { x: 50, y: 30 },
           available:
-            Boolean(image) &&
+            Boolean(src) &&
             product.isInStock !== false &&
             product.isPurchasable !== false,
         });

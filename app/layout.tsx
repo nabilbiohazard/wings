@@ -11,6 +11,7 @@ import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { ShopProvider } from "@/components/shop-provider";
 import { CommerceProvider } from "@/components/commerce/provider";
+import { previewLoginEnabled } from "@/lib/commerce-server";
 
 export const metadata: Metadata = {
   icons: { icon: "/icon.svg" },
@@ -25,7 +26,7 @@ export default function RootLayout({
   return (
     <html lang="fa" dir="rtl">
       <body>
-        <CommerceProvider>
+        <CommerceProvider previewLogin={previewLoginEnabled()}>
           <ShopProvider>
             <Header />
             {children}

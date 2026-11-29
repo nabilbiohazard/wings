@@ -146,6 +146,8 @@ async function mockStore(page: Page, loggedIn = true) {
   await page.route("**/api/commerce/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace("/api/commerce/", "");
+    if (path === "auth/options")
+      return route.fulfill({ json: { password: false, sms: true } });
     if (path === "auth/request")
       return route.fulfill({ json: { retry_after: 60 } });
     if (path === "auth/verify") {
@@ -216,6 +218,57 @@ test("SMS login exposes real account navigation after verification", async ({
     page.getByRole("navigation", { name: "حساب کاربری" }),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "آدرس‌های من", exact: true })).toBeVisible();
+});
+
+test("password registration opens the customer account without requesting SMS", async ({ page }) => {
+  await mockStore(page, false);
+  const profile = {
+    ...customer,
+    first_name: "آوا",
+    last_name: "محمدی",
+    email: "ava@example.test",
+    login_email: "ava@example.test",
+    phone_verified: false,
+    password_enabled: true,
+  };
+  let registered = false;
+  const smsRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/commerce/auth/request")) smsRequests.push(request.url());
+  });
+  await page.route("**/api/commerce/auth/options", (route) =>
+    route.fulfill({ json: { password: true, sms: false } }),
+  );
+  await page.route("**/api/commerce/auth/register", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      first_name: "آوا",
+      last_name: "محمدی",
+      phone: "09121234567",
+      email: "ava@example.test",
+      password: "an-example-password",
+    });
+    registered = true;
+    return route.fulfill({ json: { customer: profile } });
+  });
+  await page.route("**/api/commerce/me", (route) =>
+    registered ? route.fulfill({ json: { customer: profile } }) : route.fallback(),
+  );
+  await page.route("**/api/commerce/cart", (route) =>
+    registered ? route.fulfill({ json: { items: [] } }) : route.fallback(),
+  );
+  await page.goto("/account");
+  await page.getByRole("button", { name: "ساخت حساب", exact: true }).click();
+  await page.getByLabel("نام", { exact: true }).fill("آوا");
+  await page.getByLabel("نام خانوادگی", { exact: true }).fill("محمدی");
+  await page.getByLabel("شماره موبایل", { exact: true }).fill("۰۹۱۲۱۲۳۴۵۶۷");
+  await page.getByLabel("ایمیل", { exact: true }).fill("ava@example.test");
+  await page.locator('input[name="password"]').fill("an-example-password");
+  await page.getByRole("button", { name: "ساخت حساب", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "حساب کاربری" })).toBeVisible();
+  await page.goto("/account/profile");
+  await expect(page.getByRole("heading", { name: "تغییر رمز عبور" })).toBeVisible();
+  await expect(page.getByLabel("شماره موبایل", { exact: true })).toBeEditable();
+  expect(smsRequests).toEqual([]);
 });
 
 test("Console OTP accepts the complete provider code without truncating it", async ({

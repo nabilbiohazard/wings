@@ -18,7 +18,8 @@ type PendingRequest = {
 };
 const pendingStorage = "wings-pending-order";
 export function Checkout() {
-  const { customer, cart, loading, clearCart, changeQuantity } = useCommerce();
+  const { customer, cart, loading, clearCart, changeQuantity, previewLogin } =
+    useCommerce();
   const [address, setAddress] = useState("");
   const [coupon, setCoupon] = useState("");
   const [note, setNote] = useState("");
@@ -187,10 +188,19 @@ export function Checkout() {
         ) : !customer ? (
           <div className="commerce-panel">
             <LoginForm />
-            <p className="text-center text-sm text-[#8b777d]">
-              برای ثبت سفارش وارد حساب شخصی خود شوید.
-            </p>
+            {!previewLogin && (
+              <p className="text-center text-sm text-[#8b777d]">
+                برای ثبت سفارش وارد حساب شخصی خود شوید.
+              </p>
+            )}
           </div>
+        ) : previewLogin ? (
+          <section className="commerce-panel space-y-5 text-center">
+            <p>ثبت سفارش به اتصال حساب فروشگاه نیاز دارد.</p>
+            <Link href="/account" className="commerce-button">
+              مشاهده حساب آزمایشی
+            </Link>
+          </section>
         ) : order ? (
           <section className="commerce-panel space-y-5 text-center">
             <div className="text-4xl text-emerald-700" aria-hidden="true">

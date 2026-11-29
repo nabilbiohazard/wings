@@ -5,6 +5,7 @@ import { isAllowedRequestOrigin } from "./request-origin";
 
 export const sessionCookie = "wings_session";
 export const challengeCookie = "wings_otp";
+export const previewCookie = "wings_preview_phone";
 export const sessionAge = 7 * 24 * 60 * 60;
 export const cookieOptions = {
   httpOnly: true,
@@ -12,6 +13,13 @@ export const cookieOptions = {
   sameSite: "lax" as const,
   path: "/",
 };
+
+export function previewLoginEnabled() {
+  return (
+    process.env.NODE_ENV === "development" &&
+    process.env.WINGS_PREVIEW_LOGIN === "true"
+  );
+}
 
 export class CommerceError extends Error {
   constructor(

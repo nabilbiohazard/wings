@@ -12,6 +12,8 @@ import {
   UserRound,
 } from "lucide-react";
 import Link from "next/link";
+import { PasswordSettings } from "./password-settings";
+import { VerifyPhoneForm } from "./verify-phone-form";
 import styles from "./account-details.module.css";
 
 export function ProfileForm() {
@@ -62,9 +64,9 @@ export function ProfileForm() {
           </h2>
           <p>جزئیات کوچک، برای یک همراهی قشنگ‌تر.</p>
         </div>
-        <span className={styles.verified}>
-          <ShieldCheck size={15} /> شماره تأییدشده
-        </span>
+        {customer?.phone_verified && (
+          <span className={styles.verified}><ShieldCheck size={15} /> شماره تأییدشده</span>
+        )}
       </section>
       <div className={styles.profileLayout}>
         <section className={styles.panel}>
@@ -119,20 +121,31 @@ export function ProfileForm() {
                 name="email"
                 dir="ltr"
                 required
-                maxLength={200}
+                maxLength={100}
                 autoComplete="email"
                 defaultValue={customer?.email}
               />
             </label>
             <label className={styles.field}>
-              شماره موبایل تأییدشده
+              {customer?.phone_verified ? "شماره موبایل تأییدشده" : "شماره موبایل"}
               <input
+                key={customer?.phone_verified ? customer.phone : "contact"}
                 className={styles.input}
+                type="tel"
+                name={customer?.phone_verified ? undefined : "phone"}
                 dir="ltr"
-                readOnly
-                value={customer?.phone || ""}
+                autoComplete="tel"
+                maxLength={20}
+                required
+                readOnly={customer?.phone_verified}
+                defaultValue={customer?.phone || ""}
               />
             </label>
+            {customer?.login_email && (
+              <p className={styles.privacy}>
+                <LockKeyhole size={14} /> ایمیل ورود <bdi>{customer.login_email}</bdi>
+              </p>
+            )}
             <button className={styles.primary} disabled={busy}>
               <Check size={16} aria-hidden="true" />
               {busy ? "در حال ذخیره…" : "ذخیره اطلاعات"}
@@ -159,12 +172,14 @@ export function ProfileForm() {
               aria-label="تکمیل اطلاعات حساب"
             />
           </div>
-          <p className={styles.privacy}>
-            <LockKeyhole size={14} /> شماره موبایل، شناسه ورود تو است و در این
-            فرم قابل تغییر نیست.
-          </p>
         </section>
         <aside className={styles.sideNotes}>
+          {customer?.login_email && customer.password_enabled && (
+            <div className={styles.noteCard}><PasswordSettings /></div>
+          )}
+          {customer?.login_email && customer.sms_enabled && !customer.phone_verified && (
+            <div className={styles.noteCard}><VerifyPhoneForm /></div>
+          )}
           <section className={styles.editorial}>
             <Flower2 size={42} strokeWidth={0.8} />
             <p lang="en" dir="ltr">

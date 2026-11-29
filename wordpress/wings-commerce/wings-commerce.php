@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Wings Commerce
- * Description: Private Next.js bridge for Melipayamak OTP, WooCommerce customer accounts and orders without online payment.
- * Version: 1.3.1
+ * Description: Private Next.js bridge for WooCommerce customer accounts, password or SMS login, and orders without online payment.
+ * Version: 1.4.0
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
  */
@@ -11,11 +11,21 @@ require_once __DIR__ . '/designs.php';
 require_once __DIR__ . '/charm-layouts.php';
 
 final class Wings_Commerce {
-    const VERSION = '1.3.1';
+    const VERSION = '1.4.0';
     private static $uid = 0;
     private static $session_key = '';
     private static function setting($name) {
         return defined($name) ? constant($name) : get_option(strtolower($name), '');
+    }
+    private static function login_options() {
+        $mode = self::setting('WINGS_LOGIN_MODE');
+        if (!in_array($mode, array('password', 'both', 'sms'), true)) {
+            $sms_configured = self::setting('WINGS_SMS_PROVIDER') === 'console'
+                ? (bool) self::setting('WINGS_MELIPAYAMAK_OTP_KEY')
+                : self::setting('WINGS_MELIPAYAMAK_USERNAME') && self::setting('WINGS_MELIPAYAMAK_PASSWORD') && self::setting('WINGS_MELIPAYAMAK_BODY_ID');
+            $mode = $sms_configured ? 'both' : 'password';
+        }
+        return array('password' => $mode !== 'sms', 'sms' => $mode !== 'password');
     }
     public static function admin_menu() {
         add_submenu_page('woocommerce', 'اتصال وینگز', 'اتصال وینگز', 'manage_options', 'wings-commerce', array(__CLASS__, 'admin_page'));
@@ -25,10 +35,14 @@ final class Wings_Commerce {
         $fields = array('WINGS_BRIDGE_SECRET' => 'کلید اتصال سایت (حداقل ۳۲ کاراکتر)',
             'WINGS_MELIPAYAMAK_OTP_KEY' => 'کلید اختصاصی OTP کنسول ملی‌پیامک (انتهای آدرس API)',
             'WINGS_MELIPAYAMAK_USERNAME' => 'نام کاربری ملی‌پیامک', 'WINGS_MELIPAYAMAK_PASSWORD' => 'رمز وب‌سرویس / کلید API ملی‌پیامک',
-            'WINGS_MELIPAYAMAK_BODY_ID' => 'شناسه الگوی تأییدشده (bodyId)', 'WINGS_STOREFRONT_URL' => 'آدرس سایت وینگز برای نمایش تصویر طرح');
+            'WINGS_MELIPAYAMAK_BODY_ID' => 'شناسه الگوی تأییدشده (bodyId)', 'WINGS_STOREFRONT_URL' => 'آدرس HTTPS سایت وینگز برای بازیابی رمز و نمایش تصویر طرح');
         $notice = '';
         if (isset($_POST['wings_save'])) {
             check_admin_referer('wings_settings');
+            if (!defined('WINGS_LOGIN_MODE')) {
+                $mode = isset($_POST['WINGS_LOGIN_MODE']) ? wp_unslash($_POST['WINGS_LOGIN_MODE']) : '';
+                if (in_array($mode, array('password', 'both', 'sms'), true)) update_option('wings_login_mode', $mode, false);
+            }
             if (!defined('WINGS_SMS_PROVIDER')) {
                 $provider = isset($_POST['WINGS_SMS_PROVIDER']) ? wp_unslash($_POST['WINGS_SMS_PROVIDER']) : 'pattern';
                 if (is_string($provider) && in_array($provider, array('pattern', 'console'), true)) update_option('wings_sms_provider', $provider, false);
@@ -58,6 +72,18 @@ final class Wings_Commerce {
         echo '<p>سفارش‌ها بدون پرداخت آنلاین و با وضعیت «در انتظار بررسی» ثبت می‌شوند. موجودی، تخفیف و روش ارسال از ووکامرس دریافت می‌شوند.</p>';
         echo '<p>آدرس API برای تنظیم سایت: <code dir="ltr">' . esc_html(rest_url('wings/v1')) . '</code></p>';
         echo '<form method="post">'; wp_nonce_field('wings_settings'); echo '<table class="form-table">';
+        echo '<tr><th><label for="WINGS_LOGIN_MODE">روش ورود مشتریان</label></th><td>';
+        $login_options = self::login_options();
+        $login_mode = $login_options['password'] ? ($login_options['sms'] ? 'both' : 'password') : 'sms';
+        if (defined('WINGS_LOGIN_MODE')) echo '<p>در wp-config.php تنظیم شده است.</p>';
+        else {
+            echo '<select id="WINGS_LOGIN_MODE" name="WINGS_LOGIN_MODE">';
+            foreach (array('password' => 'ایمیل و رمز عبور', 'both' => 'رمز عبور و پیامک', 'sms' => 'فقط پیامک') as $value => $label) {
+                echo '<option value="' . esc_attr($value) . '"' . selected($login_mode, $value, false) . '>' . esc_html($label) . '</option>';
+            }
+            echo '</select>';
+        }
+        echo '</td></tr>';
         echo '<tr><th>روش ارسال پیامک</th><td>';
         if (defined('WINGS_SMS_PROVIDER')) echo '<p>در wp-config.php تنظیم شده است: ' . esc_html((string) self::setting('WINGS_SMS_PROVIDER')) . '</p>';
         else {
@@ -154,14 +180,13 @@ final class Wings_Commerce {
         if (!class_exists('WooCommerce')) return new WP_Error('wings_woo', 'ووکامرس فعال نیست.', array('status' => 503));
         if (get_option('wings_schema') !== self::VERSION) self::install();
         $path = $request->get_route();
-        if (preg_match('#/auth/(request|verify)$#', $path) || preg_match('#/products/\d+/variations$#', $path) || preg_match('#/designs/(prepare|catalogue)$#', $path) || substr($path, -10) === '/locations') return true;
+        if (preg_match('#/auth/(options|login|register|forgot-password|reset-password|request|verify)$#', $path) || preg_match('#/products/\d+/variations$#', $path) || preg_match('#/designs/(prepare|catalogue)$#', $path) || substr($path, -10) === '/locations') return true;
         $token = (string) $request->get_header('X-Wings-Session');
         if (!preg_match('/^[a-f0-9]{64}$/', $token)) return new WP_Error('wings_auth', 'برای ادامه وارد حساب خود شوید.', array('status' => 401));
         self::$session_key = self::key('session:' . $token);
         $session = self::get(self::$session_key);
         $user = $session ? get_userdata((int) $session['data']['uid']) : false;
-        // SMS login never grants access to staff or privileged WordPress accounts.
-        if (!$user || !in_array('customer', $user->roles, true) || user_can($user, 'edit_posts') || user_can($user, 'manage_woocommerce')) {
+        if (!self::is_customer($user) || !hash_equals(self::session_binding($user), (string) ($session['data']['binding'] ?? ''))) {
             return new WP_Error('wings_expired', 'نشست شما منقضی شده است؛ دوباره وارد شوید.', array('status' => 401));
         }
         self::$uid = $user->ID;
@@ -170,6 +195,9 @@ final class Wings_Commerce {
     }
     public static function routes() {
         $routes = array(
+            '/auth/options' => 'GET', '/auth/login' => 'POST', '/auth/register' => 'POST',
+            '/auth/forgot-password' => 'POST', '/auth/reset-password' => 'POST', '/auth/change-password' => 'POST',
+            '/auth/phone/request' => 'POST', '/auth/phone/verify' => 'POST',
             '/auth/request' => 'POST', '/auth/verify' => 'POST', '/auth/logout' => 'POST',
             '/me' => 'GET,PATCH', '/addresses' => 'GET,POST', '/addresses/(?P<id>[a-f0-9-]{36})' => 'PATCH,DELETE',
             '/cart' => 'GET,PUT', '/orders' => 'GET', '/orders/(?P<id>\d+)' => 'GET',
@@ -188,6 +216,14 @@ final class Wings_Commerce {
             $body = $request->get_json_params();
             $body = is_array($body) ? $body : array();
             switch ($path) {
+                case 'auth/options': $result = self::login_options(); break;
+                case 'auth/login': $result = self::password_login($body, $request); break;
+                case 'auth/register': $result = self::register_customer($body, $request); break;
+                case 'auth/forgot-password': $result = self::forgot_password($body, $request); break;
+                case 'auth/reset-password': $result = self::finish_password_reset($body, $request); break;
+                case 'auth/change-password': $result = self::change_password($body); break;
+                case 'auth/phone/request': $result = self::request_otp($body, $request, (int) self::$uid); break;
+                case 'auth/phone/verify': $result = self::verify_otp($body, $request, (int) self::$uid); break;
                 case 'auth/request': $result = self::request_otp($body, $request); break;
                 case 'auth/verify': $result = self::verify_otp($body, $request); break;
                 case 'auth/logout': self::remove(self::$session_key); $result = array('success' => true); break;
@@ -230,6 +266,7 @@ final class Wings_Commerce {
         return function_exists('mb_substr') ? mb_substr(sanitize_text_field($value), 0, $length) : substr(sanitize_text_field($value), 0, $length);
     }
     private static function phone($value) {
+        if (!is_string($value)) self::error('شماره موبایل معتبر وارد کنید.');
         $phone = strtr((string) $value, array('۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9'));
         $phone = preg_replace('/[\s()\-]/', '', $phone);
         $phone = preg_replace('/^(?:\+98|0098|98)(?=9)/', '0', $phone);
@@ -240,12 +277,137 @@ final class Wings_Commerce {
         $value = (string) $request->get_header('X-Wings-Client');
         return preg_match('/^[a-f0-9]{64}$/', $value) ? $value : 'unknown';
     }
-    private static function request_otp($body, $request) {
+    private static function is_customer($user) {
+        return $user && in_array('customer', $user->roles, true) &&
+            !user_can($user, 'edit_posts') && !user_can($user, 'manage_woocommerce') &&
+            !user_can($user, 'manage_options');
+    }
+    private static function session_binding($user) {
+        return wp_hash('wings-session:' . $user->user_pass);
+    }
+    private static function start_session($user) {
+        if (!self::is_customer($user)) self::error('این حساب برای ورود مشتریان قابل استفاده نیست.', 403);
+        $token = bin2hex(random_bytes(32));
+        self::put(self::key('session:' . $token), array('uid' => $user->ID, 'binding' => self::session_binding($user)), 7 * DAY_IN_SECONDS);
+        self::$uid = $user->ID;
+        return array('token' => $token, 'customer' => self::customer());
+    }
+    private static function email($value) {
+        $email = is_string($value) ? strtolower(trim($value)) : '';
+        if (strlen($email) > 100 || !is_email($email)) self::error('ایمیل معتبر وارد کنید.');
+        return $email;
+    }
+    private static function password($value, $new = false) {
+        if (!is_string($value) || $value === '' || strlen($value) > 4096 || strpos($value, "\0") !== false) self::error('رمز عبور معتبر وارد کنید.');
+        if ($new && (preg_match('/^.{12,128}$/usD', $value) !== 1 || $value !== trim($value))) {
+            self::error('رمز عبور باید ۱۲ تا ۱۲۸ نویسه و بدون فاصله در ابتدا و انتها باشد.');
+        }
+        return $value;
+    }
+    private static function require_password_login() {
+        if (!self::login_options()['password']) self::error('ورود با رمز عبور فعال نیست.', 403);
+    }
+    private static function password_login($body, $request) {
+        self::require_password_login();
+        self::limit('password-client:' . self::client($request), 100, 600);
+        $email = self::email($body['email'] ?? '');
+        self::limit('password-email:' . $email, 10, 600);
+        $password = self::password($body['password'] ?? '');
+        $user = wp_authenticate($email, $password);
+        if (is_wp_error($user) || !self::is_customer($user) || strcasecmp($email, $user->user_email) !== 0) {
+            self::error('ایمیل یا رمز عبور اشتباه است.', 401);
+        }
+        // A legacy hash may have been upgraded during this login.
+        $fresh = get_userdata($user->ID);
+        if (!self::is_customer($fresh) ||
+            ($fresh->user_pass !== $user->user_pass && !wp_check_password($password, $fresh->user_pass, $fresh->ID))) {
+            self::error('ایمیل یا رمز عبور اشتباه است.', 401);
+        }
+        return self::start_session($fresh);
+    }
+    private static function register_customer($body, $request) {
+        self::require_password_login();
+        self::limit('register-client:' . self::client($request), 20, HOUR_IN_SECONDS);
+        $email = self::email($body['email'] ?? '');
         $phone = self::phone($body['phone'] ?? '');
+        $password = self::password($body['password'] ?? '', true);
+        $first = self::text($body['first_name'] ?? '', 80);
+        $last = self::text($body['last_name'] ?? '', 80);
+        if (!$first || !$last) self::error('نام و نام خانوادگی را وارد کنید.');
+        return self::lock('register:' . $email, function() use ($email, $phone, $password, $first, $last) {
+            if (email_exists($email)) self::error('با این ایمیل حساب وجود دارد. وارد شوید یا رمز عبور را بازیابی کنید.', 409);
+            $uid = wp_insert_user(array(
+                'user_login' => 'wings_' . bin2hex(random_bytes(16)),
+                'user_pass' => $password, 'user_email' => $email, 'role' => 'customer',
+                'first_name' => $first, 'last_name' => $last, 'display_name' => $first . ' ' . $last,
+                'meta_input' => array('_wings_contact_phone' => $phone, 'billing_phone' => $phone, 'billing_email' => $email),
+            ));
+            if (is_wp_error($uid)) self::error('ساخت حساب انجام نشد. دوباره تلاش کنید.', 409);
+            do_action('woocommerce_created_customer', $uid, array('role' => 'customer'), false);
+            return self::start_session(get_userdata($uid));
+        });
+    }
+    private static function forgot_password($body, $request) {
+        self::require_password_login();
+        self::limit('forgot-client:' . self::client($request), 30, HOUR_IN_SECONDS);
+        $email = self::email($body['email'] ?? '');
+        self::limit('forgot-email:' . $email, 4, HOUR_IN_SECONDS);
+        $storefront = rtrim((string) (self::setting('WINGS_STOREFRONT_URL') ?: $request->get_header('X-Wings-Storefront')), '/');
+        $url = wp_parse_url($storefront);
+        if (!is_array($url) || ($url['scheme'] ?? '') !== 'https' || empty($url['host']) ||
+            isset($url['user']) || isset($url['query']) || isset($url['fragment'])) {
+            self::error('آدرس امن فروشگاه برای بازیابی رمز تنظیم نشده است.', 503);
+        }
+        $user = get_user_by('email', $email);
+        if (self::is_customer($user)) {
+            self::lock('credentials:' . $user->ID, function() use ($user, $storefront) {
+                $key = get_password_reset_key($user);
+                if (!is_wp_error($key)) {
+                    $link = $storefront . '/account/reset-password#' . http_build_query(array('key' => $key, 'login' => $user->user_login), '', '&', PHP_QUERY_RFC3986);
+                    wp_mail($user->user_email, 'بازیابی رمز عبور وینگز', "برای انتخاب رمز عبور جدید، این پیوند را باز کنید:\n\n" . $link);
+                }
+            });
+        }
+        return array('success' => true);
+    }
+    private static function finish_password_reset($body, $request) {
+        self::require_password_login();
+        self::limit('reset-client:' . self::client($request), 30, 600);
+        $password = self::password($body['password'] ?? '', true);
+        $login = $body['login'] ?? '';
+        $key = $body['key'] ?? '';
+        if (!is_string($login) || strlen($login) > 60 || !is_string($key) || !preg_match('/^[a-zA-Z0-9]{20}$/D', $key)) self::error('پیوند بازیابی معتبر نیست.', 400);
+        $user = get_user_by('login', $login);
+        if (!self::is_customer($user)) self::error('پیوند بازیابی معتبر نیست یا منقضی شده است.', 400);
+        return self::lock('credentials:' . $user->ID, function() use ($key, $login, $password) {
+            $user = check_password_reset_key($key, $login);
+            if (is_wp_error($user) || !self::is_customer($user)) self::error('پیوند بازیابی معتبر نیست یا منقضی شده است.', 400);
+            reset_password($user, $password);
+            return array('success' => true);
+        });
+    }
+    private static function change_password($body) {
+        self::require_password_login();
+        $uid = self::$uid;
+        self::limit('change-password:' . $uid, 8, 600);
+        $current = self::password($body['current_password'] ?? '');
+        $password = self::password($body['password'] ?? '', true);
+        return self::lock('credentials:' . $uid, function() use ($uid, $current, $password) {
+            $user = get_userdata($uid);
+            if (!self::is_customer($user) || !wp_check_password($current, $user->user_pass, $uid)) self::error('رمز عبور فعلی اشتباه است.', 401);
+            wp_set_password($password, $uid);
+            self::remove(self::$session_key);
+            return self::start_session(get_userdata($uid));
+        });
+    }
+    private static function request_otp($body, $request, $link_uid = 0) {
+        if (!self::login_options()['sms']) self::error('ورود پیامکی فعال نیست.', 403);
+        $phone = self::phone($body['phone'] ?? '');
+        if ($link_uid && get_user_meta($link_uid, '_wings_verified_phone', true)) self::error('این حساب شماره تأییدشده دارد.', 409);
         self::limit('sms-client:' . self::client($request), 20, HOUR_IN_SECONDS);
         self::limit('sms-phone:' . $phone, 5, HOUR_IN_SECONDS);
         self::limit('sms-site', defined('WINGS_SMS_HOURLY_LIMIT') ? max(1, (int) WINGS_SMS_HOURLY_LIMIT) : 100, HOUR_IN_SECONDS);
-        return self::lock('sms:' . $phone, function() use ($phone) {
+        return self::lock('sms:' . $phone, function() use ($phone, $link_uid) {
             $cooldown = self::key('cooldown:' . $phone);
             if (self::get($cooldown)) self::error('برای دریافت کد جدید، یک دقیقه صبر کنید.', 429);
             $challenge = bin2hex(random_bytes(32));
@@ -255,7 +417,7 @@ final class Wings_Commerce {
                 $code = (string) random_int(1000, 9999);
                 self::send_sms($phone, $code);
             } else self::error('روش ارسال پیامک معتبر نیست.', 503);
-            self::put(self::key('otp:' . $challenge), array('phone' => $phone, 'hash' => wp_hash($challenge . ':' . $code), 'code_length' => strlen($code)), 300);
+            self::put(self::key('otp:' . $challenge), array('phone' => $phone, 'hash' => wp_hash($challenge . ':' . $code), 'code_length' => strlen($code), 'link_uid' => $link_uid), 300);
             self::put($cooldown, array(), 60);
             return array('challenge' => $challenge, 'retry_after' => 60, 'code_length' => strlen($code));
         });
@@ -301,32 +463,49 @@ final class Wings_Commerce {
             self::error('ارسال پیامک انجام نشد؛ تنظیمات پیامک فروشگاه باید بررسی شود.', 502);
         }
     }
-    private static function verify_otp($body, $request) {
+    private static function verify_otp($body, $request, $link_uid = 0) {
+        if (!self::login_options()['sms']) self::error('ورود پیامکی فعال نیست.', 403);
         global $wpdb;
         self::limit('verify-client:' . self::client($request), 60, HOUR_IN_SECONDS);
         $challenge = $body['challenge'] ?? '';
         $code = $body['code'] ?? '';
+        $current = $link_uid ? self::password($body['current_password'] ?? '') : '';
         if (!is_string($challenge) || !preg_match('/^[a-f0-9]{64}$/', $challenge) || !is_string($code) || !preg_match('/^[0-9]{4,10}$/D', $code)) self::error('کد ورود معتبر نیست.');
         $key = self::key('otp:' . $challenge);
-        return self::lock('otp:' . $key, function() use ($key, $challenge, $code, $wpdb) {
+        return self::lock('otp:' . $key, function() use ($key, $challenge, $code, $wpdb, $link_uid, $current) {
             $row = self::get($key);
             if (!$row || $row['hits'] >= 5) self::error('کد منقضی شده است؛ کد جدید بگیرید.', 401);
+            if ((int) ($row['data']['link_uid'] ?? 0) !== $link_uid) self::error('کد برای این درخواست معتبر نیست.', 401);
             if (isset($row['data']['code_length']) && strlen($code) !== $row['data']['code_length']) self::error('تعداد ارقام کد ورود معتبر نیست.', 400);
             $wpdb->query($wpdb->prepare('UPDATE ' . self::table() . ' SET hits = hits + 1 WHERE token_key = %s', $key));
             if (!hash_equals($row['data']['hash'], wp_hash($challenge . ':' . $code))) self::error('کد ورود اشتباه است.', 401);
             $phone = $row['data']['phone'];
+            if ($link_uid) {
+                $user = get_userdata($link_uid);
+                if (!self::is_customer($user) || !wp_check_password($current, $user->user_pass, $link_uid)) self::error('رمز عبور فعلی اشتباه است.', 401);
+                self::lock('phone:' . $phone, function() use ($phone, $link_uid) {
+                    self::lock('customer:' . $link_uid, function() use ($phone, $link_uid) {
+                        if (get_user_meta($link_uid, '_wings_verified_phone', true) || self::customers_for_phone($phone)) {
+                            self::error('شماره به یک حساب متصل است. برای بررسی با پشتیبانی تماس بگیرید.', 409);
+                        }
+                        if (!update_user_meta($link_uid, '_wings_verified_phone', $phone)) self::error('ذخیره شماره انجام نشد.', 503);
+                    });
+                });
+                self::remove($key);
+                return array('customer' => self::customer());
+            }
             $uid = self::lock('phone:' . $phone, function() use ($phone) { return self::customer_for_phone($phone); });
             self::remove($key);
-            $token = bin2hex(random_bytes(32));
-            self::put(self::key('session:' . $token), array('uid' => $uid), 7 * DAY_IN_SECONDS);
-            self::$uid = $uid;
-            return array('token' => $token, 'customer' => self::customer());
+            return self::start_session(get_userdata($uid));
         });
+    }
+    private static function customers_for_phone($phone) {
+        return get_users(array('meta_key' => '_wings_verified_phone', 'meta_value' => $phone, 'number' => 2));
     }
     private static function customer_for_phone($phone) {
         // A verified binding is authoritative. Legacy billing phones are deliberately not trusted:
         // an editable shipping/billing recipient number must never become an account login credential.
-        $users = get_users(array('meta_key' => '_wings_verified_phone', 'meta_value' => $phone, 'number' => 2));
+        $users = self::customers_for_phone($phone);
         if (count($users) > 1) self::error('اتصال حساب نیاز به بررسی پشتیبانی دارد.', 409);
         $user = $users ? $users[0] : false;
         if (!$user) {
@@ -339,26 +518,29 @@ final class Wings_Commerce {
             do_action('woocommerce_created_customer', $uid, array('role' => 'customer'), true);
             $user = get_userdata($uid);
         }
-        if (!$user || !in_array('customer', $user->roles, true) || user_can($user, 'edit_posts') || user_can($user, 'manage_woocommerce')) self::error('این حساب برای ورود پیامکی مشتریان قابل استفاده نیست.', 403);
+        if (!self::is_customer($user)) self::error('این حساب برای ورود پیامکی مشتریان قابل استفاده نیست.', 403);
         return $user->ID;
     }
     private static function customer() {
         $customer = new WC_Customer(self::$uid);
-        return array('id' => self::$uid, 'phone' => (string) get_user_meta(self::$uid, '_wings_verified_phone', true),
-            'first_name' => $customer->get_first_name(), 'last_name' => $customer->get_last_name(), 'email' => $customer->get_email());
+        $verified = (string) get_user_meta(self::$uid, '_wings_verified_phone', true);
+        return array('id' => self::$uid, 'phone' => $verified ?: (string) get_user_meta(self::$uid, '_wings_contact_phone', true),
+            'phone_verified' => $verified !== '', 'login_email' => $customer->get_email(),
+            'password_enabled' => self::login_options()['password'], 'sms_enabled' => self::login_options()['sms'],
+            'first_name' => $customer->get_first_name(), 'last_name' => $customer->get_last_name(),
+            'email' => $customer->get_billing_email() ?: $customer->get_email());
     }
     private static function profile($body, $method) {
         if ($method === 'PATCH') {
             $customer = new WC_Customer(self::$uid);
             $first = self::text($body['first_name'] ?? '', 80); $last = self::text($body['last_name'] ?? '', 80);
             if (!$first || !$last) self::error('نام و نام خانوادگی را وارد کنید.');
-            // Never link an existing WordPress account by an unverified contact email.
-            $email = sanitize_email($body['email'] ?? '');
-            if (!$email || !is_email($email)) self::error('ایمیل معتبر وارد کنید.');
-            $owner = email_exists($email);
-            if ($owner && (int) $owner !== self::$uid) self::error('این ایمیل متعلق به حساب دیگری است.', 409);
-            $customer->set_first_name($first); $customer->set_last_name($last); $customer->set_email($email);
+            $email = self::email($body['email'] ?? '');
+            $contact_phone = empty(get_user_meta(self::$uid, '_wings_verified_phone', true)) && isset($body['phone'])
+                ? self::phone($body['phone']) : '';
+            $customer->set_first_name($first); $customer->set_last_name($last);
             $customer->set_billing_email($email); $customer->set_display_name($first . ' ' . $last); $customer->save();
+            if ($contact_phone) update_user_meta(self::$uid, '_wings_contact_phone', $contact_phone);
         }
         return array('customer' => self::customer());
     }
