@@ -24,7 +24,7 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       {
         protocol: "https",
-        hostname: "api.testvedad.ir",
+        hostname: "wingsgalleryshop.com",
       },
       ...(wooOrigin?.protocol === "https:"
         ? [{ protocol: "https" as const, hostname: wooOrigin.hostname, port: wooOrigin.port }]

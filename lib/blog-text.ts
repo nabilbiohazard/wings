@@ -55,7 +55,7 @@ export function postMedia(post: BlogPost) {
   try {
     const url = new URL(media.source_url);
     // Match the existing next/image policy rather than broadening remote access.
-    return url.protocol === "https:" && url.hostname === "api.testvedad.ir"
+    return url.protocol === "https:" && url.hostname === "wingsgalleryshop.com"
       ? media
       : undefined;
   } catch {

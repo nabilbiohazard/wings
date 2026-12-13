@@ -44,7 +44,7 @@ export function sanitizePostContent(html: string) {
       "w.soundcloud.com",
       "www.google.com",
       "maps.google.com",
-      "api.testvedad.ir",
+      "wingsgalleryshop.com",
     ],
     allowIframeRelativeUrls: false,
     allowedStyles: {
