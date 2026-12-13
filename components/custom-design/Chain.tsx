@@ -2,7 +2,7 @@
 
 import { useDroppable } from "@dnd-kit/core";
 import Image from "next/image";
-import { useState, type RefObject } from "react";
+import { useState, type CSSProperties, type RefObject } from "react";
 import { PlacedCharmItem } from "./Placedcharmitem";
 import type { CharmData } from "./Charm";
 import type { DesignProduct } from "@/lib/design-products";
@@ -95,7 +95,7 @@ export function getCharmRotation(
 
 const VIEWBOX_WIDTH = 600;
 const VIEWBOX_HEIGHT = 600;
-const BASE_IMAGE_SCALE = 1.25;
+export const DESIGN_ZOOM = 1.25;
 
 interface ChainProps {
   product: DesignProduct;
@@ -121,13 +121,14 @@ export function Chain({
   const { setNodeRef, isOver } = useDroppable({ id: "chain-drop-zone" });
   const [selectedCharmId, setSelectedCharmId] = useState<string | null>(null);
   const slots = placementSlots(product);
-  const scale = product.image ? BASE_IMAGE_SCALE : 1;
+  const scale = product.image ? DESIGN_ZOOM : 1;
   const canvasPosition = (position: number, extent: number) =>
     `${50 + ((position / extent) * 100 - 50) * scale}%`;
 
   return (
     <div
       id="chain-container"
+      style={{ "--design-zoom": DESIGN_ZOOM } as CSSProperties}
       onClickCapture={(event) => {
         if (
           !placementHint ||

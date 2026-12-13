@@ -1503,7 +1503,7 @@
 .placedCharm {
   position: absolute;
   z-index: 10;
-  width: var(--placed-charm-width, 49%);
+  width: calc(var(--placed-charm-width, 49%) * var(--design-zoom, 1));
   aspect-ratio: 1;
   touch-action: none;
   pointer-events: none;

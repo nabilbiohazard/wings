@@ -16,6 +16,7 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import {
+  DESIGN_ZOOM,
   getCharmRotation,
   isCharmPositionBlocked,
   type PlacedCharm,
@@ -695,13 +696,17 @@ export function CharmBuilder({
         createPortal(
           <DragOverlay dropAnimation={null} zIndex={10000}>
             {draggedCharm ? (
-              <div className={styles.dragPreview} aria-hidden="true">
+              <div
+                className={styles.dragPreview}
+                style={{ scale: DESIGN_ZOOM }}
+                aria-hidden="true"
+              >
                 <Image
                   src={draggedCharm.image}
                   alt=""
                   fill
                   unoptimized
-                  sizes="88px"
+                  sizes="110px"
                   className="object-contain"
                 />
               </div>
