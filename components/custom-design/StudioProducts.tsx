@@ -8,6 +8,31 @@ import { designRules } from "@/lib/design-rules";
 import { persianNumber } from "@/lib/products";
 import styles from "./studio-wizard.module.css";
 
+const categories = [
+  { id: "all", label: "همه" },
+  { id: "bracelet", label: "دستبند" },
+  { id: "necklace", label: "گردنبد" },
+  { id: "earring", label: "گوشواره" },
+] as const;
+
+type CategoryId = (typeof categories)[number]["id"];
+
+function baseCategory(
+  product: DesignProduct,
+): Exclude<CategoryId, "all"> | undefined {
+  const { kind } = designRules(product);
+  if (kind === "bracelet" || kind === "necklace") return kind;
+
+  const labels = [
+    product.name,
+    product.category,
+    ...(product.categories ?? []).flatMap(({ name, slug }) => [name, slug]),
+  ];
+  return labels.some((label) => /گوش[\s\u200c_-]*واره|earring/i.test(label))
+    ? "earring"
+    : undefined;
+}
+
 export function StudioProducts({
   products,
   selected,
@@ -20,18 +45,17 @@ export function StudioProducts({
   onSelect: (product: DesignProduct) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("همه");
-  const categories = [
-    "همه",
-    ...new Set(products.map((product) => product.category)),
-  ];
+  const [category, setCategory] = useState<CategoryId>("all");
   const normalize = (value: string) =>
     value.normalize("NFKC").replace(/ي/g, "ی").replace(/ك/g, "ک").toLowerCase();
-  const visible = products.filter(
-    (product) =>
-      (category === "همه" || product.category === category) &&
-      normalize(product.name).includes(normalize(query)),
-  );
+  const search = normalize(query);
+  const visible = products
+    .map((product) => ({ product, kind: baseCategory(product) }))
+    .filter(
+      ({ product, kind }) =>
+        (category === "all" || kind === category) &&
+        normalize(product.name).includes(search),
+    );
   return (
     <div className={styles.products}>
       <div className={styles.productFilters}>
@@ -49,21 +73,21 @@ export function StudioProducts({
           aria-label="دسته‌بندی محصولات"
           role="group"
         >
-          {categories.map((name) => (
+          {categories.map(({ id, label }) => (
             <button
-              key={name}
+              key={id}
               type="button"
-              aria-pressed={category === name}
-              onClick={() => setCategory(name)}
+              aria-pressed={category === id}
+              onClick={() => setCategory(id)}
             >
-              {name}
+              {label}
             </button>
           ))}
         </div>
       </div>
       <div className={styles.productScroll}>
         <div className={styles.productGrid}>
-          {visible.map((product) => (
+          {visible.map(({ product, kind }) => (
             <button
               key={product.id}
               type="button"
@@ -92,7 +116,9 @@ export function StudioProducts({
                 )}
               </div>
               <div className={styles.productInfo}>
-                <small>{designRules(product).label}</small>
+                {kind && (
+                  <small>{categories.find(({ id }) => id === kind)?.label}</small>
+                )}
                 <h2>{product.name}</h2>
                 <strong>
                   {persianNumber(product.price)} <small>تومان</small>
@@ -115,7 +141,7 @@ export function StudioProducts({
               onClick={() =>
                 failed
                   ? window.location.reload()
-                  : (setQuery(""), setCategory("همه"))
+                  : (setQuery(""), setCategory("all"))
               }
             >
               {failed ? "تلاش دوباره" : "نمایش همه"}

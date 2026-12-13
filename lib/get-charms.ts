@@ -1,9 +1,10 @@
 import "server-only";
 import woo from "./woocommerce";
-import { getProducts } from "./get-products";
+import { getProductCatalogue } from "./get-products";
 import { charmCategoryIds, isCharmProduct } from "./charm-products";
 import type { CharmCategory } from "./charm-products";
 import { parseCharmArtwork } from "./charm-artwork";
+import { toToman } from "./commerce-types";
 import type { CharmData } from "@/components/custom-design/Charm";
 
 type WooVariation = {
@@ -31,8 +32,8 @@ async function pages<T>(
 }
 export async function getCharms(): Promise<CharmData[]> {
   try {
-    const [products, categories] = await Promise.all([
-      getProducts(),
+    const [{ products, currency }, categories] = await Promise.all([
+      getProductCatalogue(),
       pages<CharmCategory>("products/categories", { hide_empty: false }),
     ]);
     const ids = charmCategoryIds(categories);
@@ -58,7 +59,7 @@ export async function getCharms(): Promise<CharmData[]> {
             product_id: variation.id,
             name: `${product.name} · ${variation.attributes.map((item) => `${item.name}: ${item.option || "انتخاب نشده"}`).join("، ")}`,
             image: src,
-            price: Number(variation.price) / 10,
+            price: toToman(variation.price, currency),
             category: "چارم‌ها",
             attachment: artwork?.attachment ?? { x: 50, y: 30 },
             available:

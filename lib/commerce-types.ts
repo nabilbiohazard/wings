@@ -245,11 +245,14 @@ export function validCart(value: unknown): CartItem[] {
 }
 
 // WooCommerce decimal amounts are in the store's configured currency, not Store API minor units.
-export function money(value: string | number, currency = "IRR") {
+export function toToman(value: string | number, currency: string) {
   const amount = Number(value);
-  const converted = currency === "IRR" ? amount / 10 : amount;
+  return currency === "IRR" ? amount / 10 : amount;
+}
+
+export function money(value: string | number, currency = "IRR") {
   const unit = ["IRR", "IRT", "TOMAN"].includes(currency) ? "تومان" : currency;
-  return `${new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 }).format(converted)} ${unit}`;
+  return `${new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 }).format(toToman(value, currency))} ${unit}`;
 }
 import type { SavedDesign } from "./saved-designs";
 export type DesignSnapshot = SavedDesign & { version: 1 };

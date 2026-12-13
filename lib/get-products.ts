@@ -1,21 +1,29 @@
-import woo from "./woocommerce";
-import { mapWooProduct } from "./woo-mapper";
+import woo, { getWooCurrency } from "./woocommerce";
+import { mapWooProduct, type WooProduct } from "./woo-mapper";
 import type { Product } from "./types";
 
 export async function getProducts(): Promise<Product[]> {
+  return (await getProductCatalogue()).products;
+}
+
+export async function getProductCatalogue() {
   try {
     const perPage = 100;
-    const firstPage = await woo.get("products", {
-      per_page: perPage,
-      page: 1,
-      status: "publish",
-    });
+    const [firstPage, currency] = await Promise.all([
+      woo.get("products", {
+        per_page: perPage,
+        page: 1,
+        status: "publish",
+      }),
+      getWooCurrency(),
+    ]);
+    const mapProduct = (product: WooProduct) => mapWooProduct(product, currency);
 
     const reportedPages = Number(firstPage.headers?.["x-wp-totalpages"] ?? 1);
     const totalPages = Number.isFinite(reportedPages)
       ? Math.max(1, reportedPages)
       : 1;
-    const products: Product[] = firstPage.data.map(mapWooProduct);
+    const products: Product[] = firstPage.data.map(mapProduct);
 
     // WooCommerce caps each response at 100 products. Fetch the remaining pages
     // in small groups so the filters see the complete catalogue.
@@ -31,10 +39,10 @@ export async function getProducts(): Promise<Product[]> {
             }),
         ),
       );
-      products.push(...pages.flatMap((page) => page.data.map(mapWooProduct)));
+      products.push(...pages.flatMap((page) => page.data.map(mapProduct)));
     }
 
-    return products;
+    return { products, currency };
   } catch {
     // Axios errors carry API credentials in config/request. Never pass them to Next's error logger.
     throw new Error("دریافت محصولات از ووکامرس انجام نشد.");

@@ -2178,9 +2178,6 @@
 .studio .chainFrame :global(#chain-container) {
   border-radius: 0;
 }
-.studio .chainFrame :global(#chain-container > img) {
-  border-radius: 0;
-}
 .studio .canvasCorner {
   top: 18px;
 }

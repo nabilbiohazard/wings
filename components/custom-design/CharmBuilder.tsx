@@ -16,8 +16,6 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import {
-  VIEWBOX_WIDTH,
-  VIEWBOX_HEIGHT,
   getCharmRotation,
   isCharmPositionBlocked,
   type PlacedCharm,
@@ -297,11 +295,10 @@ export function CharmBuilder({
   }
 
   function placeAtPoint(clientX: number, clientY: number, action: Selection) {
-    const container = document.getElementById("chain-container");
     const path = pathRef.current;
-    if (!container || !path) return false;
+    if (!path?.ownerSVGElement) return false;
 
-    const rect = container.getBoundingClientRect();
+    const rect = path.ownerSVGElement.getBoundingClientRect();
     if (
       rect.width === 0 ||
       rect.height === 0 ||
@@ -499,12 +496,9 @@ export function CharmBuilder({
       const item = placedRef.current.find(
         (entry) => entry.instanceId === data.instanceId,
       );
-      const container = document.getElementById("chain-container");
-      if (!item || !container) return;
-
-      const rect = container.getBoundingClientRect();
-      const x = rect.left + (item.x / VIEWBOX_WIDTH) * rect.width;
-      const y = rect.top + (item.y / VIEWBOX_HEIGHT) * rect.height;
+      const matrix = pathRef.current?.getScreenCTM();
+      if (!item || !matrix) return;
+      const { x, y } = new DOMPoint(item.x, item.y).matrixTransform(matrix);
 
       if (placeAtPoint(x + event.delta.x, y + event.delta.y, action)) {
         setSelection(null);

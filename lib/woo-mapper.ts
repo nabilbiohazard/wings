@@ -1,5 +1,6 @@
 import { parseCharmLayout } from "./charm-layout";
 import { parseCharmArtwork } from "./charm-artwork";
+import { toToman } from "./commerce-types";
 import type { Product } from "./types";
 
 function safeDecode(value: string) {
@@ -10,28 +11,14 @@ function safeDecode(value: string) {
   }
 }
 
-function toToman(value?: string | number | null, currency = "IRR"): number {
-  if (value === undefined || value === null || value === "") {
-    return 0;
-  }
-
-  const price = Number(value);
-
-  if (!Number.isFinite(price)) {
-    return 0;
-  }
-
-  // وردپرس فعلی شما IRR است.
-  if (currency === "IRR") {
-    return Math.round(price / 10);
-  }
-
-  return Math.round(price);
-}
-
 type WooPrice = string | number | null;
 
-interface WooProduct {
+function roundedPrice(value: NonNullable<WooPrice>, currency: string) {
+  const price = toToman(value, currency);
+  return Number.isFinite(price) ? Math.round(price) : 0;
+}
+
+export interface WooProduct {
   wings_charm_artwork?: unknown;
   meta_data?: { key: string; value: unknown }[];
   id: string | number;
@@ -69,7 +56,10 @@ interface WooProduct {
   }[];
 }
 
-export function mapWooProduct(product: WooProduct): Product {
+export function mapWooProduct(
+  product: WooProduct,
+  storeCurrency: string,
+): Product {
   const charmLayout = parseCharmLayout(
     product.meta_data?.find((item) => item.key === "_wings_charm_layout")
       ?.value,
@@ -104,7 +94,7 @@ export function mapWooProduct(product: WooProduct): Product {
   const salePriceSource =
     product.prices?.sale_price ?? product.sale_price ?? priceSource;
 
-  const currency = product.prices?.currency_code ?? "IRR";
+  const currency = product.prices?.currency_code ?? storeCurrency;
 
   /*
    * Store API:
@@ -148,11 +138,11 @@ export function mapWooProduct(product: WooProduct): Product {
         slug: category.slug ?? "",
       })) ?? [],
 
-    price: toToman(priceSource, currency),
+    price: roundedPrice(priceSource, currency),
 
-    regularPrice: toToman(regularPriceSource, currency),
+    regularPrice: roundedPrice(regularPriceSource, currency),
 
-    salePrice: toToman(salePriceSource, currency),
+    salePrice: roundedPrice(salePriceSource, currency),
 
     onSale: product.on_sale ?? false,
 

@@ -93,8 +93,9 @@ export function getCharmRotation(
   return (outwardAngle * 180) / Math.PI - 90;
 }
 
-export const VIEWBOX_WIDTH = 600;
-export const VIEWBOX_HEIGHT = 600;
+const VIEWBOX_WIDTH = 600;
+const VIEWBOX_HEIGHT = 600;
+const BASE_IMAGE_SCALE = 1.25;
 
 interface ChainProps {
   product: DesignProduct;
@@ -119,10 +120,13 @@ export function Chain({
 }: ChainProps) {
   const { setNodeRef, isOver } = useDroppable({ id: "chain-drop-zone" });
   const [selectedCharmId, setSelectedCharmId] = useState<string | null>(null);
+  const slots = placementSlots(product);
+  const scale = product.image ? BASE_IMAGE_SCALE : 1;
+  const canvasPosition = (position: number, extent: number) =>
+    `${50 + ((position / extent) * 100 - 50) * scale}%`;
 
   return (
     <div
-      ref={setNodeRef}
       id="chain-container"
       onClickCapture={(event) => {
         if (
@@ -152,53 +156,56 @@ export function Chain({
           {placementHint}
         </div>
       )}
-      {product.image ? (
-        <Image
-          key={product.id}
-          src={product.image}
-          alt={product.name}
-          fill
-          unoptimized
-          sizes="(max-width: 768px) 100vw, 448px"
-          className="pointer-events-none select-none object-contain"
-          draggable={false}
-        />
-      ) : (
-        <div className="absolute inset-0 grid place-items-center p-8 text-center text-sm text-[#806d75]">
-          تصویر این محصول هنوز ثبت نشده است.
-        </div>
-      )}
-      <svg
-        viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`}
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-hidden="true"
+      <div
+        ref={setNodeRef}
+        className="absolute inset-0"
+        style={{ transform: `scale(${scale})` }}
       >
-        <path
-          ref={pathRef}
-          d={
-            placementSlots(product)
-              ? "M " +
-                placementSlots(product)!
-                  .map((slot) => `${slot.x} ${slot.y}`)
-                  .join(" L ")
-              : isNecklace(product)
-                ? NECKLACE_PATH_D
-                : CHAIN_PATH_D
-          }
-          fill="none"
-          stroke="none"
-        />
-      </svg>
+        {product.image ? (
+          <Image
+            key={product.id}
+            src={product.image}
+            alt={product.name}
+            fill
+            unoptimized
+            sizes="(max-width: 768px) 100vw, 448px"
+            className="pointer-events-none select-none object-contain"
+            draggable={false}
+          />
+        ) : (
+          <div className="absolute inset-0 grid place-items-center p-8 text-center text-sm text-[#806d75]">
+            تصویر این محصول هنوز ثبت نشده است.
+          </div>
+        )}
+        <svg
+          viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`}
+          className="pointer-events-none absolute inset-0 h-full w-full"
+          aria-hidden="true"
+        >
+          <path
+            ref={pathRef}
+            d={
+              slots
+                ? "M " + slots.map((slot) => `${slot.x} ${slot.y}`).join(" L ")
+                : isNecklace(product)
+                  ? NECKLACE_PATH_D
+                  : CHAIN_PATH_D
+            }
+            fill="none"
+            stroke="none"
+          />
+        </svg>
+      </div>
 
       {placedCharms.map((pc) => {
         return (
           <PlacedCharmItem
-            fixed={!placementSlots(product) && designRules(product).single}
+            fixed={!slots && designRules(product).single}
             key={pc.instanceId}
             instanceId={pc.instanceId}
             charm={pc.charm}
-            x={`${(pc.x / VIEWBOX_WIDTH) * 100}%`}
-            y={`${(pc.y / VIEWBOX_HEIGHT) * 100}%`}
+            x={canvasPosition(pc.x, VIEWBOX_WIDTH)}
+            y={canvasPosition(pc.y, VIEWBOX_HEIGHT)}
             rotation={pc.rotation}
             selected={selectedCharmId === pc.instanceId}
             onSelect={(instanceId) => {

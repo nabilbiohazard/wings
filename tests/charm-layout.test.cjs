@@ -27,14 +27,16 @@ const layout = {
 };
 
 test("saved layouts control images and snap to the closest slot", () => {
-  const product = mapWooProduct({
-    id: 88,
-    name: "BC-2",
-    sku: "BC-2",
-    price: "9900",
-    meta_data: [{ key: "_wings_charm_layout", value: layout }],
-  });
-  assert.equal(product.price, 990);
+  const product = mapWooProduct(
+    {
+      id: 88,
+      name: "BC-2",
+      sku: "BC-2",
+      price: "9900",
+      meta_data: [{ key: "_wings_charm_layout", value: layout }],
+    },
+    "IRR",
+  );
   assert.equal(product.image, layout.image);
   assert.deepEqual(placementSlots(product), layout.slots);
   assert.equal(
@@ -43,6 +45,23 @@ test("saved layouts control images and snap to the closest slot", () => {
   );
   assert.equal(placementSlots({ name: "BC-2" }), undefined);
   assert.equal(placementSlots({ name: "BC-1" }), undefined);
+});
+
+test("WooCommerce decimal prices are converted only when the currency is rial", () => {
+  const raw = {
+    id: 974,
+    price: "50000000",
+    regular_price: "55000000",
+    sale_price: "50000000",
+    on_sale: true,
+  };
+  for (const [currency, expected] of [
+    ["IRT", [50_000_000, 55_000_000, 50_000_000]],
+    ["IRR", [5_000_000, 5_500_000, 5_000_000]],
+  ]) {
+    const { price, regularPrice, salePrice } = mapWooProduct(raw, currency);
+    assert.deepEqual([price, regularPrice, salePrice], expected);
+  }
 });
 
 test("malformed, duplicate, and out-of-range saved layouts are rejected", () => {

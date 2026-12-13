@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import styles from "./product-purchase.module.css";
 import { commerce } from "@/lib/commerce-client";
-import { money, cartPayload } from "@/lib/commerce-types";
+import { money, cartPayload, toToman } from "@/lib/commerce-types";
 import type { Variation, VariationAttribute } from "@/lib/commerce-types";
 import type { Product } from "@/lib/types";
 import { useShop } from "@/components/shop-provider";
@@ -136,7 +136,7 @@ export function ProductPurchase({
         onClick={async () => {
           if (!available) return;
           const price = variation
-            ? Number(variation.price) / (variation.currency === "IRR" ? 10 : 1)
+            ? toToman(variation.price, variation.currency)
             : product.price;
           const item: CartItem = {
             id: product.id,
