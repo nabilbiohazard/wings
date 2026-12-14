@@ -2,7 +2,7 @@ import "server-only";
 import { createHmac } from "node:crypto";
 import { cookies } from "next/headers";
 import { isAllowedRequestOrigin } from "./request-origin";
-
+import { isIP } from "node:net";
 export const sessionCookie = "wings_session";
 export const challengeCookie = "wings_otp";
 export const previewCookie = "wings_preview_phone";
@@ -106,6 +106,17 @@ export async function bridge<T>(
     "X-Wings-Key": key,
     "X-Wings-Client": createHmac("sha256", key).update(client).digest("hex"),
   };
+  const internalProxyToken = process.env.WINGS_INTERNAL_PROXY_TOKEN;
+
+if (
+    internalProxyToken &&
+    isIP(client) !== 0 &&
+    url.origin === "https://wingsgalleryshop.com" &&
+    url.pathname.startsWith("/wordpress/wp-json/wings/v1/")
+) {
+    headers["X-Wings-Client-IP"] = client;
+    headers["X-Wings-Internal-Token"] = internalProxyToken;
+}
   if (process.env.APP_URL)
     headers["X-Wings-Storefront"] = new URL(process.env.APP_URL).origin;
   if (authenticated && token) headers["X-Wings-Session"] = token;
