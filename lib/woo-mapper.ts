@@ -51,6 +51,8 @@ export interface WooProduct {
   has_options?: boolean;
   attributes?: {
     name?: string;
+    visible?: boolean;
+    variation?: boolean;
     terms?: { name: string }[];
     options?: string[];
   }[];
@@ -172,6 +174,8 @@ export function mapWooProduct(
     attributes:
       product.attributes?.map((attribute) => ({
         name: attribute.name ?? "",
+        visible: attribute.visible,
+        variation: attribute.variation,
 
         options:
           attribute.terms?.map((term) => term.name) ?? attribute.options ?? [],

@@ -16,6 +16,38 @@ import {
   money,
   cartPayload,
 } from "../lib/commerce-types.ts";
+import {
+  findVariationImage,
+  isImageAttribute,
+  matchesVariation,
+} from "../lib/product-variations.ts";
+
+test("color and material choose the gallery photo independently of size", () => {
+  const attributes = [
+    { key: "attribute_pa_color", name: "رنگ", options: [] },
+    { key: "attribute_local", name: "جنس فلز", options: [] },
+    { key: "attribute_pa_size", name: "سایز", options: [] },
+  ];
+  const [color, material, size] = attributes.map(({ key }) => key);
+  const imageAttributes = attributes.filter(isImageAttribute);
+  assert.deepEqual(imageAttributes.map(({ key }) => key), [color, material]);
+  const variants = [
+    { id: 1, image: "/generic.webp", attributes: { [color]: "", [material]: "" } },
+    { id: 2, image: "/red-steel.webp", attributes: { [color]: "red", [material]: "steel", [size]: "small" } },
+    { id: 3, image: "/red-steel-large.webp", attributes: { [color]: "red", [material]: "steel", [size]: "large" } },
+    { id: 4, image: "/red-silver.webp", attributes: { [color]: "red", [material]: "silver", [size]: "small" } },
+    { id: 5, image: "/blue-silver.webp", attributes: { [color]: "blue", [material]: "silver", [size]: "small" } },
+  ];
+  const preview = (selection) => findVariationImage(variants, imageAttributes, selection);
+  assert.equal(preview({ [size]: "large" }), undefined);
+  assert.equal(preview({ [color]: "red" }), "/red-steel.webp");
+  assert.equal(preview({ [material]: "silver" }), "/red-silver.webp");
+  assert.equal(preview({ [color]: "blue", [material]: "silver" }), "/blue-silver.webp");
+  const selection = { [color]: "red", [material]: "steel", [size]: "large" };
+  assert.equal(preview(selection), "/red-steel.webp");
+  assert.equal(variants.slice(1).find((variant) => matchesVariation(variant, attributes, selection))?.id, 3);
+  assert.equal(findVariationImage(variants.slice(1), imageAttributes, { [color]: "blue", [material]: "steel" }), undefined);
+});
 
 test("commerce accepts the current development origin and enforces the production origin", () => {
   const configured = "https://shop.example";

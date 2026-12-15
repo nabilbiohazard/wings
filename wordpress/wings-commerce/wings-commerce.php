@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Wings Commerce
  * Description: Private Next.js bridge for WooCommerce customer accounts, password or SMS login, and orders without online payment.
- * Version: 1.4.0
+ * Version: 1.4.1
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
  */
@@ -11,7 +11,7 @@ require_once __DIR__ . '/designs.php';
 require_once __DIR__ . '/charm-layouts.php';
 
 final class Wings_Commerce {
-    const VERSION = '1.4.0';
+    const VERSION = '1.4.1';
     private static $uid = 0;
     private static $session_key = '';
     private static function setting($name) {
@@ -645,23 +645,31 @@ final class Wings_Commerce {
     private static function variations($id) {
         $product = wc_get_product($id);
         if (!$product || $product->get_status() !== 'publish' || !$product->is_type('variable')) self::error('محصول دارای مدل پیدا نشد.', 404);
-        $result = array(); $attributes = array();
+        $result = array(); $attributes = array(); $defaults = array();
         foreach ($product->get_variation_attributes() as $name => $options) {
             $values = array();
+            $key = wc_variation_attribute_name($name);
+            $default = sanitize_title($product->get_variation_default_attribute($name));
             foreach ($options as $option) {
                 $term = taxonomy_exists($name) ? get_term_by('slug', $option, $name) : false;
-                $values[] = array('value' => sanitize_title($option), 'label' => $term ? $term->name : $option);
+                $value = sanitize_title($option);
+                $values[] = array('value' => $value, 'label' => $term ? $term->name : $option);
+                if ($default !== '' && $value === $default) $defaults[$key] = $value;
             }
-            $attributes[] = array('key' => wc_variation_attribute_name($name), 'name' => wc_attribute_label($name, $product), 'options' => $values);
+            $attributes[] = array('key' => $key, 'name' => wc_attribute_label($name, $product), 'options' => $values);
         }
         foreach ($product->get_children() as $vid) {
             $variation = wc_get_product($vid);
             if (!$variation || $variation->get_status() !== 'publish') continue;
+            $image_id = $variation->get_image_id('edit');
+            $weight = $variation->get_weight();
             $result[] = array('id' => $vid, 'label' => wp_strip_all_tags(wc_get_formatted_variation($variation, true, false, true)),
                 'price' => $variation->get_price(), 'currency' => get_woocommerce_currency(), 'in_stock' => $variation->is_in_stock(), 'purchasable' => $variation->is_purchasable(),
-                'attributes' => array_map('sanitize_title', $variation->get_variation_attributes()));
+                'attributes' => array_map('sanitize_title', $variation->get_variation_attributes()),
+                'image' => $image_id ? (wp_get_attachment_image_url($image_id, 'full') ?: '') : '',
+                'weight' => (float) $weight > 0 ? wp_strip_all_tags(wc_format_weight($weight)) : '');
         }
-        return array('variations' => $result, 'attributes' => $attributes);
+        return array('variations' => $result, 'attributes' => $attributes, 'defaults' => (object) $defaults);
     }
     private static function cart_for_checkout($input) {
         $items = self::clean_items($input['items'] ?? null);

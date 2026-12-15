@@ -95,11 +95,18 @@ export type Variation = {
   in_stock: boolean;
   purchasable: boolean;
   attributes: Record<string, string>;
+  image?: string;
+  weight?: string;
 };
 export type VariationAttribute = {
   key: string;
   name: string;
   options: { value: string; label: string }[];
+};
+export type VariationCatalogue = {
+  variations: Variation[];
+  attributes: VariationAttribute[];
+  defaults?: Record<string, string>;
 };
 
 export function digits(value: string) {

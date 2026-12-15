@@ -2,10 +2,9 @@ import { sanitizePostContent } from "@/lib/blog-content";
 import { HeaderBackdrop } from "@/components/header-backdrop";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ProductGallery } from "@/components/shop/product-gallery";
+import { ProductDetail } from "@/components/shop/product-detail";
 import { getProduct } from "@/lib/get-product";
 import { persianNumber } from "@/lib/products";
-import { ProductPurchase } from "@/components/commerce/product-purchase";
 import { customizationHref, isCustomizable } from "@/lib/design-products";
 
 function stripHtml(html?: string) {
@@ -37,6 +36,7 @@ export default async function ProductPage({
   const categorySlug = product.categories?.[0]?.slug;
 
   const hasDiscount =
+    !product.hasOptions &&
     Boolean(product.onSale) &&
     Boolean(product.regularPrice) &&
     Boolean(product.salePrice) &&
@@ -55,6 +55,9 @@ export default async function ProductPage({
   const inStock = product.isInStock !== false;
 
   const shortDescription = stripHtml(product.shortDescription);
+  const attributes = product.attributes?.filter(
+    (attribute) => attribute.visible !== false && (!product.hasOptions || !attribute.variation),
+  ) ?? [];
 
   return (
     <main className="min-h-screen bg-white">
@@ -103,23 +106,8 @@ export default async function ProductPage({
       ========================= */}
 
       <section className="mx-auto site-container  pb-24 pt-8  lg:pb-32">
-        <div className="grid gap-12 lg:grid-cols-[0.95fr_1.05fr] lg:gap-16 xl:gap-24">
-          {/* =========================
-              GALLERY
-          ========================= */}
-
-          <ProductGallery
-            images={product.images}
-            fallbackImage={product.image}
-            productName={product.name}
-          />
-
-          {/* =========================
-              PRODUCT INFORMATION
-          ========================= */}
-
-          <div className="relative">
-            <div className="lg:sticky lg:top-[170px]">
+        <ProductDetail key={product.id} product={product} beforePurchase={
+          <>
               {/* META */}
 
               <div className="flex items-center justify-between gap-5">
@@ -229,6 +217,7 @@ export default async function ProductPage({
                       </>
                     ) : (
                       <span className="text-2xl font-semibold text-black">
+                        {product.hasOptions && <small className="ml-1.5 text-xs font-normal text-black/40">از</small>}
                         {persianNumber(product.price)}
 
                         <small className="mr-1.5 text-xs font-normal text-black/40">
@@ -250,12 +239,12 @@ export default async function ProductPage({
                   ATTRIBUTES
               ========================= */}
 
-              {product.attributes && product.attributes.length > 0 && (
+              {attributes.length > 0 && (
                 <div className="mt-8">
                   <p className="text-xs font-medium text-black">مشخصات محصول</p>
 
                   <div className="mt-4 grid gap-3">
-                    {product.attributes.map((attribute) => (
+                    {attributes.map((attribute) => (
                       <div
                         key={attribute.name}
                         className="
@@ -296,13 +285,9 @@ export default async function ProductPage({
                 </div>
               )}
 
-              {/* =========================
-                  PURCHASE AREA
-              ========================= */}
-
-              <div className="mt-8">
-                <ProductPurchase product={product} />
-
+          </>
+        }>
+              <div>
                 {isCustomizable(product) && (
                   <Link
                     href={customizationHref(product.id)}
@@ -352,9 +337,7 @@ export default async function ProductPage({
                   </div>
                 </div>
               )}
-            </div>
-          </div>
-        </div>
+        </ProductDetail>
       </section>
 
       {/* =========================

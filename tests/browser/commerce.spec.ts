@@ -437,6 +437,8 @@ test("variable product selections and quantity reach the saved cart", async ({
             in_stock: true,
             purchasable: true,
             attributes: { attribute_pa_color: "" },
+            image: "/images/collection-necklaces.webp",
+            weight: "۵ گرم",
           },
         ],
       },
@@ -455,6 +457,9 @@ test("variable product selections and quantity reach the saved cart", async ({
   await page
     .getByRole("combobox", { name: "رنگ", exact: true })
     .selectOption("blue");
+  await expect(page.getByRole("img", { name: variable.name, exact: true }))
+    .toHaveAttribute("src", /collection-necklaces\.webp/);
+  await expect(page.getByText("وزن مدل ۵ گرم", { exact: true })).toBeVisible();
   await page.getByRole("spinbutton", { name: "تعداد محصول", exact: true }).fill("2");
   const saved = page.waitForRequest(
     (request) =>

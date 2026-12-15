@@ -142,6 +142,8 @@ export type ProductAttribute = {
   options: string[];
 
   taxonomy?: string | null;
+  visible?: boolean;
+  variation?: boolean;
 
 };
 

@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Minus, Plus } from "lucide-react";
+import Image from "next/image";
 import styles from "./product-purchase.module.css";
 import { commerce } from "@/lib/commerce-client";
 import { money, cartPayload, toToman } from "@/lib/commerce-types";
-import type { Variation, VariationAttribute } from "@/lib/commerce-types";
+import type { VariationAttribute, VariationCatalogue } from "@/lib/commerce-types";
+import { findVariationImage, isImageAttribute, matchesVariation } from "@/lib/product-variations";
 import type { Product } from "@/lib/types";
 import { useShop } from "@/components/shop-provider";
 import { useCommerce } from "./provider";
@@ -18,6 +20,8 @@ export function ProductPurchase({
   onAdded,
   beforeAdd,
   stacked = false,
+  imageOptions = false,
+  renderLayout,
 }: {
   product: Pick<
     Product,
@@ -31,15 +35,18 @@ export function ProductPurchase({
   >;
   design?: SavedDesign;
   onAdded?: () => void;
-  beforeAdd?: React.ReactNode;
+  beforeAdd?: ReactNode;
   stacked?: boolean;
+  imageOptions?: boolean;
+  renderLayout?: (
+    controls: ReactNode,
+    previewImage: string | undefined,
+    imageSelectionKey: string,
+  ) => ReactNode;
 }) {
   const { addItem, loading } = useCommerce();
   const { openPanel } = useShop();
-  const [variations, setVariations] = useState<Variation[]>([]);
-  const [attributeOptions, setAttributeOptions] = useState<
-    VariationAttribute[]
-  >([]);
+  const [catalogue, setCatalogue] = useState<VariationCatalogue>();
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [quantity, setQuantity] = useState(1);
@@ -48,13 +55,13 @@ export function ProductPurchase({
   useEffect(() => {
     if (!product.hasOptions) return;
     const controller = new AbortController();
-    commerce<{ variations: Variation[]; attributes: VariationAttribute[] }>(
+    commerce<VariationCatalogue>(
       `products/${product.id}/variations`,
     )
       .then((result) => {
         if (!controller.signal.aborted) {
-          setVariations(result.variations);
-          setAttributeOptions(result.attributes);
+          setCatalogue(result);
+          setSelected(result.defaults ?? {});
         }
       })
       .catch((failure) => {
@@ -65,23 +72,42 @@ export function ProductPurchase({
       });
     return () => controller.abort();
   }, [product.id, product.hasOptions]);
+  const attributeOptions = catalogue?.attributes ?? [];
+  const variations = catalogue?.variations ?? [];
+  const imageAttributes = attributeOptions.filter(isImageAttribute);
   const allSelected =
     attributeOptions.length > 0 &&
     attributeOptions.every((attribute) => Boolean(selected[attribute.key]));
   const variation = allSelected
-    ? variations.find((item) =>
-        attributeOptions.every(
-          (attribute) =>
-            !item.attributes[attribute.key] ||
-            item.attributes[attribute.key] === selected[attribute.key],
-        ),
-      )
+    ? variations.find((item) => matchesVariation(item, attributeOptions, selected))
     : undefined;
+  const previewImage = renderLayout
+    ? findVariationImage(variations, imageAttributes, selected)
+    : undefined;
+
+  function chooseAttribute(
+    current: Record<string, string>,
+    attribute: VariationAttribute,
+    value: string,
+  ) {
+    const next = { ...current, [attribute.key]: value };
+    if (
+      value &&
+      imageAttributes.includes(attribute) &&
+      !variations.some((item) => matchesVariation(item, imageAttributes, next))
+    ) {
+      for (const { key } of imageAttributes) {
+        if (key !== attribute.key) next[key] = "";
+      }
+    }
+    return next;
+  }
+
   const available =
     product.isInStock !== false &&
     product.isPurchasable !== false &&
     (!product.hasOptions || (variation?.in_stock && variation.purchasable));
-  return (
+  const controls = (
     <div className="space-y-4">
       {product.hasOptions && fetching && (
         <p role="status" className="text-sm">
@@ -89,37 +115,75 @@ export function ProductPurchase({
         </p>
       )}
       {product.hasOptions &&
-        attributeOptions.map((attribute) => (
-          <label key={attribute.key} className="commerce-label">
-            {attribute.name}
-            <select
-              className="commerce-input"
-              value={selected[attribute.key] || ""}
-              onChange={(event) =>
-                setSelected((current) => ({
-                  ...current,
-                  [attribute.key]: event.target.value,
-                }))
-              }
-            >
-              <option value="">انتخاب {attribute.name}</option>
-              {attribute.options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
-      {variation && (
-        <p className="text-sm">
-          {money(variation.price, variation.currency)}
-          {!variation.in_stock && " · ناموجود"}
-        </p>
-      )}
-      {product.hasOptions && allSelected && !variation && (
-        <p className="text-sm text-[#9b5870]">این ترکیب مشخصات موجود نیست.</p>
-      )}
+        attributeOptions.map((attribute) =>
+          imageOptions && imageAttributes.includes(attribute) ? (
+            <fieldset key={attribute.key} className={styles.imageOptions}>
+              <legend className="commerce-label">{attribute.name}</legend>
+              <div className={styles.imageChoices}>
+                {attribute.options.map((option) => {
+                  const image = findVariationImage(
+                    variations,
+                    imageAttributes,
+                    chooseAttribute(selected, attribute, option.value),
+                  );
+                  const pressed = selected[attribute.key] === option.value;
+                  return (
+                    <button
+                      type="button"
+                      key={option.value}
+                      aria-pressed={pressed}
+                      onClick={() =>
+                        setSelected((current) => chooseAttribute(current, attribute, pressed ? "" : option.value))
+                      }
+                    >
+                      {image && <Image src={image} alt="" width={48} height={48} />}
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ) : (
+            <label key={attribute.key} className="commerce-label">
+              {attribute.name}
+              <select
+                className="commerce-input"
+                value={selected[attribute.key] || ""}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setSelected((current) => chooseAttribute(current, attribute, value));
+                }}
+              >
+                <option value="">انتخاب {attribute.name}</option>
+                {attribute.options.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ),
+        )}
+      <div aria-live="polite" className="empty:hidden">
+        {variation && (
+          <div className="space-y-1 text-sm">
+            {variation.price !== "" && (
+              <p>قیمت مدل انتخاب‌شده {money(variation.price, variation.currency)}</p>
+            )}
+            {variation.weight && <p>وزن مدل {variation.weight}</p>}
+            {!variation.in_stock && <p className="text-[#9b5870]">این مدل ناموجود است.</p>}
+            {variation.in_stock && !variation.purchasable && (
+              <p className="text-[#9b5870]">این مدل قابل سفارش نیست.</p>
+            )}
+          </div>
+        )}
+        {product.hasOptions && allSelected && !variation && (
+          <p className="text-sm text-[#9b5870]">این ترکیب مشخصات موجود نیست.</p>
+        )}
+        {catalogue && variations.length === 0 && (
+          <p className="text-sm text-[#9b5870]">مدلی برای این محصول ثبت نشده است.</p>
+        )}
+      </div>
       <div className={`${styles.purchaseRow} ${stacked ? styles.stacked : ""}`}>
         <div className={styles.quantityGroup}><span className={styles.quantityLabel}>تعداد</span>
           <div className={styles.stepper} dir="ltr">
@@ -143,7 +207,7 @@ export function ProductPurchase({
             variation_id: variation?.id,
             quantity,
             name: product.name,
-            image: product.image,
+            image: variation?.image || product.image,
             price,
             attributes: variation ? selected : undefined,
             variation_label: variation
@@ -215,4 +279,10 @@ export function ProductPurchase({
       )}
     </div>
   );
+  if (!renderLayout) return controls;
+
+  const imageSelectionKey = JSON.stringify(
+    imageAttributes.map(({ key }) => selected[key] || ""),
+  );
+  return renderLayout(controls, previewImage, imageSelectionKey);
 }

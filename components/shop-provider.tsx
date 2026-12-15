@@ -343,10 +343,14 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         {panel === "account" && <LoginForm onSuccess={() => setPanel(null)} />}
 
         {panel === "product" && selected && (
+          <ProductPurchase
+            key={selected.id}
+            product={selected}
+            renderLayout={(controls, previewImage) => (
           <div className="grid gap-8 lg:grid-cols-2">
             <div className="relative aspect-square overflow-hidden rounded-3xl">
               <Image
-                src={selected.image}
+                src={previewImage || selected.image || "/images/product-placeholder.svg"}
                 alt={selected.name}
                 fill
                 className="object-contain object-center"
@@ -367,7 +371,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
               </p>
 
               <div className="mt-6">
-                <ProductPurchase key={selected.id} product={selected} />
+                {controls}
               </div>
 
               <button
@@ -385,6 +389,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
               </button>
             </div>
           </div>
+            )}
+          />
         )}
       </dialog>
     </ShopContext.Provider>

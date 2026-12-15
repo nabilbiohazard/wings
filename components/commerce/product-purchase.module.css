@@ -14,3 +14,23 @@
 .stacked { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
 .stacked .quantityGroup { grid-template-columns: 1fr auto; align-items: center; }
 .stacked .addButton { width: 100%; flex: auto; }
+
+.imageOptions { min-inline-size: 0; }
+.imageChoices { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
+.imageChoices button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 5px 10px;
+  border: 1px solid #dfcdd5;
+  border-radius: 12px;
+  background: #fff;
+  color: #623748;
+  font-size: 13px;
+  cursor: pointer;
+}
+.imageChoices button:hover { border-color: #95677b; }
+.imageChoices button[aria-pressed="true"] { border-color: #79465a; background: #f8eef1; box-shadow: inset 0 0 0 1px #79465a; }
+.imageChoices button:focus-visible { outline: 2px solid #79465a; outline-offset: 3px; }
+.imageChoices img { width: 48px; height: 48px; border-radius: 8px; background: #f6f6f6; object-fit: contain; }
