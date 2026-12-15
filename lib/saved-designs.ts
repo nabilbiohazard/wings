@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { DesignProduct } from "./design-products";
 import type { PlacedCharm } from "@/components/custom-design/Chain";
+import { designRules } from "./design-rules";
 
 export type SavedDesign = { id: string; product: DesignProduct; charms: PlacedCharm[]; savedAt: string };
 const key = "wings.saved-designs.v1";
@@ -22,7 +23,13 @@ function snapshot(): SavedDesign[] {
       Array.isArray(item.charms) && item.charms.every((charm: PlacedCharm) =>
         charm && typeof charm.instanceId === "string" && Number.isFinite(charm.x) && Number.isFinite(charm.y) && Number.isFinite(charm.rotation) &&
         charm.charm && typeof charm.charm.id === "string" && typeof charm.charm.name === "string" && typeof charm.charm.image === "string"),
-    )) : empty;
+    )).map((design) => {
+      if (designRules(design.product).kind !== "necklace") return design;
+      return {
+        ...design,
+        charms: design.charms.map((charm) => ({ ...charm, rotation: 0 })),
+      };
+    }) : empty;
   } catch { cached = empty; }
   return cached;
 }

@@ -126,7 +126,9 @@ final class Wings_Designs {
             $used_slots[$match] = true;
             $slot = $layout['slots'][$match];
             $item['x'] = $slot['x']; $item['y'] = $slot['y'];
-            $item['rotation'] = $slot['rotation'] ?? rad2deg(atan2($slot['y'] - 300, $slot['x'] - 300)) - 90;
+            $item['rotation'] = $rules['kind'] === 'necklace'
+                ? 0
+                : ($slot['rotation'] ?? rad2deg(atan2($slot['y'] - 300, $slot['x'] - 300)) - 90);
             $instances[$instance] = true; $product = self::linked($id); $pid = $product->get_id();
             $definition = isset($known[$id]) ? $known[$id] : self::entry($product);
             if (!$definition['image']) self::fail('تصویر این چارم هنوز در فروشگاه ثبت نشده است.', 409);

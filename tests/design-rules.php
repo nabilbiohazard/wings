@@ -21,7 +21,11 @@ foreach (array('necklace' => 'گردنبند', 'bracelet' => 'دستبند') as 
     rejected(function()use($moved){Wings_Designs::clean($moved, $GLOBALS['products'][10], 1);},409,$kind.' single charm rejects a forged placement');
     $GLOBALS['product_terms'][10] = array($GLOBALS['product_terms'][10][0]);
     $GLOBALS['product_layouts'][10] = $standardLayout;
-    check(count(Wings_Designs::clean($design, $GLOBALS['products'][10], 1)['snapshot']['charms'])===2, $kind.' ordinary category still supports multiple charms');
+    $clean = Wings_Designs::clean($design, $GLOBALS['products'][10], 1)['snapshot']['charms'];
+    check(count($clean)===2, $kind.' ordinary category still supports multiple charms');
+    check(array_column($clean, 'x')===array(300.25, 95.0), $kind.' keeps both charm attachment positions');
+    check(array_column($clean, 'rotation')===($kind === 'necklace' ? array(0, 0) : array(-27.5, 180.0)),
+        $kind.' uses the correct angles at off-center attachment points');
 }
 unset($GLOBALS['product_terms'][10]);
 echo "\n".$passed." total WordPress checks passed.\n";

@@ -73,19 +73,14 @@ export function getCharmRotation(
   y: number,
   product?: DesignProduct,
 ): number {
-  if (product && placementSlots(product))
+  if (product && isNecklace(product)) return 0;
+  const slots = product && placementSlots(product);
+  if (slots)
     return (
-      nearestSlot(placementSlots(product)!, { x, y }).rotation ??
+      nearestSlot(slots, { x, y }).rotation ??
       (Math.atan2(y - 300, x - 300) * 180) / Math.PI - 90
     );
   if (product && designRules(product).single) return 0;
-  if (product && isNecklace(product)) {
-    const outwardAngle = Math.atan2(
-      (y - 300) / (278 * 278),
-      (x - 300) / (215 * 215),
-    );
-    return (outwardAngle * 180) / Math.PI - 90;
-  }
   const outwardAngle = Math.atan2(
     (y - CHAIN_CENTER_Y) / (RADIUS_Y * RADIUS_Y),
     (x - CHAIN_CENTER_X) / (RADIUS_X * RADIUS_X),

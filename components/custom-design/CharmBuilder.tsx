@@ -261,9 +261,7 @@ export function CharmBuilder({
     const nextPosition = {
       x: position.x,
       y: position.y,
-      rotation:
-        (slots ? nearestSlot(slots, position).rotation : undefined) ??
-        getCharmRotation(position.x, position.y, selectedProduct),
+      rotation: getCharmRotation(position.x, position.y, selectedProduct),
     };
 
     if (action.type === "add") {

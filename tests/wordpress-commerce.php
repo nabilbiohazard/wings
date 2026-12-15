@@ -351,6 +351,7 @@ $unavailable=array_values(array_filter($dynamic->data['charms'],function($item){
 check($unavailable['available']===false,'Out-of-stock charm cannot be selected');
 check(in_array('woo-43',$ids,true),'Fixed variation of a charm product is included');
 $baseImage = 'https://store.example/images/base.png';
+$GLOBALS['product_terms'][10] = array((object) array('term_id'=>200,'name'=>'دستبند','slug'=>'bracelet'));
 $GLOBALS['product_layouts'][10] = array('version' => 1, 'image' => $baseImage, 'maxCharms' => 4, 'slots' => array(
     array('x' => 300, 'y' => 400, 'rotation' => 0),
     array('x' => 300.25, 'y' => 500.75, 'rotation' => -27.5),
