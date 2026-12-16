@@ -11,7 +11,7 @@ import styles from "./studio-wizard.module.css";
 const categories = [
   { id: "all", label: "همه" },
   { id: "bracelet", label: "دستبند" },
-  { id: "necklace", label: "گردنبد" },
+  { id: "necklace", label: "گردنبند" },
   { id: "earring", label: "گوشواره" },
 ] as const;
 
@@ -50,7 +50,11 @@ export function StudioProducts({
     value.normalize("NFKC").replace(/ي/g, "ی").replace(/ك/g, "ک").toLowerCase();
   const search = normalize(query);
   const visible = products
-    .map((product) => ({ product, kind: baseCategory(product) }))
+    .map((product) => ({
+      product,
+      image: product.productImage ?? product.image,
+      kind: baseCategory(product),
+    }))
     .filter(
       ({ product, kind }) =>
         (category === "all" || kind === category) &&
@@ -87,7 +91,7 @@ export function StudioProducts({
       </div>
       <div className={styles.productScroll}>
         <div className={styles.productGrid}>
-          {visible.map(({ product, kind }) => (
+          {visible.map(({ product, image, kind }) => (
             <button
               key={product.id}
               type="button"
@@ -97,9 +101,9 @@ export function StudioProducts({
               onClick={() => onSelect(product)}
             >
               <div className={styles.productImage}>
-                {product.image ? (
+                {image ? (
                   <Image
-                    src={product.image}
+                    src={image}
                     alt=""
                     fill
                     unoptimized

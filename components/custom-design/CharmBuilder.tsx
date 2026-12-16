@@ -114,6 +114,9 @@ export function CharmBuilder({
   const currentCharms = new Map(
     paletteCharms.map((charm) => [charm.id, charm]),
   );
+  const compatibleCharms = selectedProduct?.middleCharmOnly
+    ? paletteCharms.filter((charm) => charm.middleCharm)
+    : paletteCharms;
   const [step, setStep] = useState<StudioStep>(initialCharms.length ? 3 : 1);
   const [saveConfirmationOpen, setSaveConfirmationOpen] = useState(false);
   const [placedState, setPlacedCharms] =
@@ -122,14 +125,22 @@ export function CharmBuilder({
     const current = currentCharms.get(item.charm.id);
     return current?.image ? { ...item, charm: current } : item;
   });
+  const compatibilityError =
+    selectedProduct?.middleCharmOnly && !charmsLoading && !charmsError &&
+    placedCharms.some((item) => !currentCharms.get(item.charm.id)?.middleCharm)
+      ? "بعضی از چارم‌های این طرح با محصول انتخابی سازگار نیستند. برای ذخیرهٔ طرح آن‌ها را حذف کن."
+      : "";
+  const saveBlocked = Boolean(
+    selectedProduct?.middleCharmOnly && (charmsLoading || charmsError || compatibilityError),
+  );
   const savedDesigns = useSavedDesigns();
   const { openPanel } = useShop();
   const designSaved = Boolean(
     selectedProduct &&
     savedDesigns.some(
       (design) =>
-        designSignature(design.product.id, design.charms) ===
-        designSignature(selectedProduct.id, placedCharms),
+        designSignature(design.product, design.charms) ===
+        designSignature(selectedProduct, placedCharms),
     ),
   );
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -212,6 +223,14 @@ export function CharmBuilder({
 
   function applyPosition(position: Position, action: Selection) {
     if (!selectedProduct) return false;
+    if (
+      action.type === "add" &&
+      selectedProduct.middleCharmOnly &&
+      !currentCharms.get(action.charm.id)?.middleCharm
+    ) {
+      setMessage("این چارم با محصول انتخابی سازگار نیست.");
+      return false;
+    }
     const slots = placementSlots(selectedProduct);
     if (slots) {
       if (
@@ -570,7 +589,7 @@ export function CharmBuilder({
   }
 
   function saveCurrentDesign() {
-    if (!selectedProduct || !placedCharms.length) return;
+    if (!selectedProduct || !placedCharms.length || saveBlocked) return;
     if (saveDesign(selectedProduct, placedCharms)) {
       setMessage("طرح تو در علاقه‌مندی‌ها ذخیره شد.");
       setSaveConfirmationOpen(true);
@@ -653,7 +672,7 @@ export function CharmBuilder({
         onProduct={chooseProduct}
         catalogueFailed={catalogueFailed}
         requestedUnavailable={requestedUnavailable}
-        charms={paletteCharms}
+        charms={compatibleCharms}
         placed={placedCharms}
         counts={counts}
         loading={charmsLoading}
@@ -670,6 +689,8 @@ export function CharmBuilder({
         onUndo={undo}
         onReset={reset}
         canUndo={canUndo}
+        saveBlocked={saveBlocked}
+        compatibilityError={compatibilityError}
         onSave={saveCurrentDesign}
         saved={designSaved}
         onNew={startNewDesign}

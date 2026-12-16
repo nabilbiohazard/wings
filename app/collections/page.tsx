@@ -12,7 +12,6 @@ import {
   Sparkles,
 } from "lucide-react";
 import { HeaderBackdrop } from "@/components/header-backdrop";
-import { useShop } from "@/components/shop-provider";
 import styles from "./collections.module.css";
 
 const collections = [
@@ -59,7 +58,6 @@ const collections = [
 ] as const;
 
 export default function CollectionsPage() {
-  const { setCategory } = useShop();
   const [filter, setFilter] = useState("all");
   const visible = collections.filter(
     (item) => filter === "all" || item.id === filter,
@@ -198,8 +196,7 @@ export default function CollectionsPage() {
             {visible.map((item) => (
               <Link
                 key={item.id}
-                href="/shop"
-                onClick={() => setCategory(item.id)}
+                href={`/shop?category=${item.id}#shop-products`}
                 className={styles.card}
                 aria-label={`مشاهده ${item.name} در فروشگاه`}
               >
@@ -301,7 +298,6 @@ export default function CollectionsPage() {
         </h2>
         <Link
           href="/shop"
-          onClick={() => setCategory("all")}
           className={styles.allProducts}
         >
           تمام انتخاب‌های وینگز <ArrowUpLeft size={19} />

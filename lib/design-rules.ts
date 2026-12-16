@@ -35,10 +35,11 @@ export function designRules(product: CategorizedProduct) {
       : "other";
   const single =
     kind !== "necklace" && /تک\s*چارم|single\s*charm|one\s*charm/.test(text);
+  const label = kind === "necklace" ? "گردنبند" : kind === "bracelet" ? "دستبند" : "محصول";
   return {
     kind,
     single,
-    label: `${kind === "necklace" ? "گردنبند" : kind === "bracelet" ? "دستبند" : "محصول"} ${single ? "تک‌چارم" : "چندچارم"}`,
+    label: single ? `${label} تک‌چارم` : label,
     anchor:
       kind === "necklace"
         ? { x: 300, y: 578, rotation: 0 }

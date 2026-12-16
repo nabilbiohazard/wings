@@ -43,14 +43,14 @@ function subscribe(listener: () => void) {
 
 export function useSavedDesigns() { return useSyncExternalStore(subscribe, snapshot, () => empty); }
 
-export function designSignature(productId: number, charms: PlacedCharm[]) {
-  return JSON.stringify([productId, charms.map((item) => [item.charm.id, item.x, item.y, item.rotation])]);
+export function designSignature(product: Pick<DesignProduct, "id" | "image">, charms: PlacedCharm[]) {
+  return JSON.stringify([product.id, product.image, charms.map((item) => [item.charm.id, item.x, item.y, item.rotation])]);
 }
 
 export function saveDesign(product: DesignProduct, charms: PlacedCharm[]) {
   const designs = snapshot();
-  const signature = designSignature(product.id, charms);
-  const existing = designs.find((item) => designSignature(item.product.id, item.charms) === signature);
+  const signature = designSignature(product, charms);
+  const existing = designs.find((item) => designSignature(item.product, item.charms) === signature);
   if (existing) return true;
   try {
     const design: SavedDesign = { id: crypto.randomUUID(), product, charms, savedAt: new Date().toISOString() };

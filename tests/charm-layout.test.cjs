@@ -15,6 +15,7 @@ const {
   nearestSlot,
 } = require("../lib/charm-layout.ts");
 const { mapWooProduct } = require("../lib/woo-mapper.ts");
+const { toDesignProduct } = require("../lib/design-products.ts");
 const Parser = require("php-parser");
 const layout = {
   version: 1,
@@ -26,18 +27,25 @@ const layout = {
   ],
 };
 
-test("saved layouts control images and snap to the closest slot", () => {
+test("the layout image is used by the designer while store photos stay in gallery order", () => {
+  const productImage = "https://example.org/product.webp";
+  const detailImage = "https://example.org/detail.webp";
   const product = mapWooProduct(
     {
       id: 88,
       name: "BC-2",
       sku: "BC-2",
       price: "9900",
+      images: [{ src: productImage }, { src: detailImage }],
       meta_data: [{ key: "_wings_charm_layout", value: layout }],
     },
     "IRR",
   );
-  assert.equal(product.image, layout.image);
+  assert.equal(product.image, productImage);
+  assert.deepEqual(product.images, [productImage, detailImage]);
+  const designProduct = toDesignProduct(product);
+  assert.equal(designProduct.image, layout.image);
+  assert.equal(designProduct.productImage, productImage);
   assert.deepEqual(placementSlots(product), layout.slots);
   assert.equal(
     nearestSlot(placementSlots(product), { x: 380, y: 470 }).rotation,
@@ -45,6 +53,19 @@ test("saved layouts control images and snap to the closest slot", () => {
   );
   assert.equal(placementSlots({ name: "BC-2" }), undefined);
   assert.equal(placementSlots({ name: "BC-1" }), undefined);
+});
+
+test("a layout without a separate image uses the current product photo", () => {
+  const raw = {
+    id: 89,
+    name: "Necklace",
+    meta_data: [{ key: "_wings_charm_layout", value: { ...layout, image: "" } }],
+  };
+  for (const src of ["https://example.org/featured.webp", "https://example.org/new-featured.webp"]) {
+    const product = mapWooProduct({ ...raw, images: [{ src }] }, "IRT");
+    assert.equal(product.charmLayout.image, src);
+    assert.equal(toDesignProduct(product).image, src);
+  }
 });
 
 test("WooCommerce decimal prices are converted only when the currency is rial", () => {

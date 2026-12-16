@@ -51,6 +51,19 @@ final class Wings_Designs {
         $ids = self::term_ids();
         return $ids && has_term($ids, 'product_cat', $id);
     }
+    private static function has_middle_charm_tag($product) {
+        $id = $product->is_type('variation') ? $product->get_parent_id() : $product->get_id();
+        $terms = wp_get_post_terms($id, 'product_tag');
+        if (is_wp_error($terms)) self::fail('بررسی سازگاری چارم‌ها انجام نشد. دوباره تلاش کنید.', 503);
+        foreach ($terms as $term) {
+            foreach (array($term->name, $term->slug) as $value) {
+                $label = str_replace(array('ي', 'ك'), array('ی', 'ک'), rawurldecode($value));
+                $label = preg_replace('/[\s\x{200C}\x{200D}_-]/u', '', $label);
+                if ($label && preg_match('/^(?:چارم(?:های?)?میانی(?:میخورند?)?|middlecharms?)$/iu', $label)) return true;
+            }
+        }
+        return false;
+    }
     private static function entry($product) {
         $parent = $product->is_type('variation') ? wc_get_product($product->get_parent_id()) : $product;
         $currency = get_woocommerce_currency(); $price = (float) $product->get_price();
@@ -108,6 +121,7 @@ final class Wings_Designs {
             ? count($layout['slots']) : $layout['maxCharms'];
         if (count($placed) > $max_charms) self::fail('The charm limit for this product has changed. Reopen the design.', 409);
         $used_slots = array();
+        $middle_charm_only = self::has_middle_charm_tag($base);
         $known = array_column(self::catalogue(), null, 'id');
         $charms = array(); $components = array(); $instances = array(); $currency = get_woocommerce_currency();
         foreach ($placed as $item) {
@@ -130,6 +144,9 @@ final class Wings_Designs {
                 ? 0
                 : ($slot['rotation'] ?? rad2deg(atan2($slot['y'] - 300, $slot['x'] - 300)) - 90);
             $instances[$instance] = true; $product = self::linked($id); $pid = $product->get_id();
+            if ($middle_charm_only && !self::has_middle_charm_tag($product)) {
+                self::fail('یکی از چارم‌های طرح با محصول انتخابی سازگار نیست. طرح را دوباره باز و ویرایش کنید.', 409);
+            }
             $definition = isset($known[$id]) ? $known[$id] : self::entry($product);
             if (!$definition['image']) self::fail('تصویر این چارم هنوز در فروشگاه ثبت نشده است.', 409);
             $legacy_png = isset($known[$id]) ? preg_replace('/\.webp$/', '.png', $definition['image']) : null;

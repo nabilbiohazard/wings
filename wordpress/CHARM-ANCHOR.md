@@ -1,6 +1,6 @@
 # Wings Charm Anchor
 
-Upload [Wings Commerce 1.3.2](wings-commerce-1.3.2.zip) through **Plugins → Add New → Upload Plugin** and replace the installed Wings Commerce version. Then upload and activate [Wings Charm Anchor 1.0.2](wings-charm-anchor-1.0.2.zip) as a separate plugin.
+Upload and activate [Wings Charm Anchor 1.0.3](wings-charm-anchor-1.0.3.zip) through **Plugins → Add New → Upload Plugin**. Replace the installed Charm Anchor version when prompted. The editor requires Wings Commerce 1.3.2 or newer.
 
 1. Open **WooCommerce → Charm Anchor** and select a published charm or variation. Search by name or product ID. The list uses WooCommerce’s Charms category and its subcategories.
 2. Use the current image, choose another from the Media Library, or choose a local file. For opaque images, use **Remove color** and click the background. Adjust color tolerance, then use **Erase** for any spots that remain. Existing cutouts can go straight to alignment.

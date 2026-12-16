@@ -2,10 +2,11 @@
   const root = document.getElementById("wings-layout-editor");
   if (!root) return;
   const $ = (selector) => root.querySelector(selector);
+  const productImage = root.dataset.image || "";
   const initial = JSON.parse(root.dataset.initial || "null");
   let layout = initial || {
     version: 1,
-    image: root.dataset.image || "",
+    image: "",
     maxCharms: 1,
     slots: [],
   };
@@ -29,8 +30,7 @@
     (Math.atan2(slot.y - 300, slot.x - 300) * 180) / Math.PI - 90;
   const valid = () =>
     !enabled.checked ||
-    (layout.image &&
-      layout.slots.length &&
+    (layout.slots.length &&
       layout.maxCharms >= 1 &&
       layout.maxCharms <= layout.slots.length &&
       new Set(layout.slots.map((s) => `${s.x},${s.y}`)).size ===
@@ -42,7 +42,7 @@
     );
     const status = $("#wings-layout-status");
     status.textContent = !valid()
-      ? "Choose a product image, add distinct slots, and set the maximum within the slot count."
+      ? "Add distinct slots and set the maximum within the slot count."
       : dirty
         ? "Unsaved layout — click Update / Publish to save."
         : "Save with the product’s Update / Publish button.";
@@ -50,7 +50,10 @@
   }
 
   function render() {
-    $(".wings-layout-image").src = layout.image;
+    const image = layout.image || productImage;
+    const previewImage = $(".wings-layout-image");
+    if (image) previewImage.src = image;
+    else previewImage.removeAttribute("src");
     $(".wings-layout-workspace").classList.toggle(
       "wings-layout-disabled",
       !enabled.checked,
@@ -107,6 +110,7 @@
         $(`[data-axis="${axis}"]`).value = layout.slots[selected][axis] ?? "";
     }
     $('[data-action="undo"]').disabled = !history.length;
+    $('[data-action="clear-image"]').disabled = !layout.image;
     $('[data-action="add"]').disabled = layout.slots.length >= 30;
     sync();
   }
@@ -131,6 +135,11 @@
         layout.image = url;
         render();
       });
+    if (action === "clear-image") {
+      remember();
+      layout.image = "";
+      render();
+    }
     if (action === "preview")
       pickImage((url) => {
         preview = url;

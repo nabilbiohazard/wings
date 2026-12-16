@@ -1,6 +1,6 @@
 import { HeaderBackdrop } from "@/components/header-backdrop";
 import { DesignStudio } from "@/components/custom-design/DesignStudio";
-import { getProducts } from "@/lib/get-products";
+import { getProductCatalogue } from "@/lib/get-products";
 import { isCustomizable, toDesignProduct } from "@/lib/design-products";
 export const metadata = {
   title: "Charm Builder",
@@ -17,8 +17,8 @@ export default async function CharmBuilderPage({
   const query = await searchParams;
   const requestedId =
     typeof query.product === "string" ? Number(query.product) : undefined;
-  const { products, failed } = await getProducts()
-    .then((items) => ({
+  const { products, failed } = await getProductCatalogue()
+    .then(({ products: items, middleCharmProductIds }) => ({
       products: items
         .filter(
           (product) =>
@@ -26,7 +26,9 @@ export default async function CharmBuilderPage({
             Boolean(product.charmLayout) &&
             isCustomizable(product),
         )
-        .map(toDesignProduct),
+        .map((product) =>
+          toDesignProduct(product, middleCharmProductIds.has(product.id)),
+        ),
       failed: false,
     }))
     .catch(() => {

@@ -248,13 +248,28 @@
     markEdited();
   }
 
-  async function webp(source) {
+  async function webp(source, quality) {
     const blob = await new Promise((resolve) =>
-      source.toBlob(resolve, "image/webp", 1),
+      source.toBlob(resolve, "image/webp", quality),
     );
     if (blob?.type !== "image/webp")
       throw new Error("This browser cannot export WebP.");
     return blob;
+  }
+
+  async function saveResponse(response) {
+    if (response.status === 413)
+      throw new Error("The WebP upload exceeds the server limit (HTTP 413). Ask your host to raise the upload limit.");
+    if (response.redirected && new URL(response.url).pathname.endsWith("/wp-login.php"))
+      throw new Error("Your WordPress session expired. Sign in again and refresh this editor.");
+    const result = await response.json().catch(() => null);
+    if (result?.success === false && typeof result.data?.message === "string")
+      throw new Error(result.data.message);
+    if (response.ok && result?.success === true && result.data?.attachment)
+      return result.data;
+    throw new Error(
+      `WordPress returned an unexpected response (HTTP ${response.status}). Check the product before trying again.`,
+    );
   }
 
   function artworkBounds(pixels = context.getImageData(0, 0, size, size).data) {
@@ -434,7 +449,6 @@
     render();
     try {
       const body = new FormData();
-      body.set("action", "wings_charm_anchor_save");
       body.set("nonce", config.nonce);
       body.set("product", selected.id);
       body.set("media", selected.media);
@@ -445,6 +459,7 @@
       body.set("y", y);
       body.set("scale", scale);
       const newArtwork = pixelsChanged || !selected.media;
+      const images = [];
       if (
         newArtwork ||
         !selected.featured ||
@@ -452,26 +467,36 @@
         Number(y) !== selected.attachment.y ||
         scale !== selected.scale
       ) {
-        const aligned = alignedImage({ x: Number(x), y: Number(y) });
-        body.set(
-          "product_image",
-          await webp(aligned),
-          `charm-${selected.id}-aligned.webp`,
-        );
+        images.push({
+          field: "product_image",
+          canvas: alignedImage({ x: Number(x), y: Number(y) }),
+          filename: `charm-${selected.id}-aligned.webp`,
+        });
       }
       if (newArtwork)
-        body.set(
-          "artwork",
-          await webp(canvas),
-          `charm-${selected.id}-source.webp`,
-        );
-      const response = await fetch(config.url, { method: "POST", body });
-      const result = await response.json();
-      if (!response.ok || !result.success)
-        throw new Error(
-          result.data?.message || "The save failed. Refresh and try again.",
-        );
-      Object.assign(selected, result.data);
+        images.push({
+          field: "artwork",
+          canvas,
+          filename: `charm-${selected.id}-source.webp`,
+        });
+      for (const image of images) {
+        image.blob = await webp(image.canvas, 1);
+        body.set(image.field, image.blob, image.filename);
+      }
+      let response = await fetch(config.url, { method: "POST", body });
+      // Only retry a request the server rejected for its size.
+      if (response.status === 413 && images.length) {
+        let reduced = false;
+        for (const image of images) {
+          const compressed = await webp(image.canvas, 0.9);
+          if (compressed.size < image.blob.size) {
+            body.set(image.field, compressed, image.filename);
+            reduced = true;
+          }
+        }
+        if (reduced) response = await fetch(config.url, { method: "POST", body });
+      }
+      Object.assign(selected, await saveResponse(response));
       anchor = { ...selected.attachment };
       scale = selected.scale;
       history = [];

@@ -51,6 +51,8 @@ export type StudioWizardProps = {
   onUndo: () => void;
   onReset: () => void;
   canUndo: boolean;
+  saveBlocked: boolean;
+  compatibilityError: string;
   onSave: () => void;
   saved: boolean;
   onNew: () => void;
@@ -103,7 +105,7 @@ export function StudioWizard(props: StudioWizardProps) {
   const ready =
     step === 1
       ? Boolean(product)
-      : Boolean(product && placed.length && priced && !props.loading);
+      : Boolean(product && placed.length && priced && !props.loading && !props.saveBlocked);
   const estimate = product ? product.price + total : null;
   const snapshot = product
     ? { id: "current", product, charms: placed, savedAt: "" }
@@ -156,6 +158,11 @@ export function StudioWizard(props: StudioWizardProps) {
       </div>
 
       <div className={styles.stage} key={step}>
+        {step > 1 && props.compatibilityError && (
+          <p role="status" className={styles.notice}>
+            {props.compatibilityError}
+          </p>
+        )}
         {step === 1 && (
           <>
             <p className={styles.notice} role="status">
@@ -358,7 +365,7 @@ export function StudioWizard(props: StudioWizardProps) {
                 <button
                   type="button"
                   onClick={props.onSave}
-                  disabled={props.saved}
+                  disabled={props.saved || props.saveBlocked}
                 >
                   {props.saved ? <Check size={16} /> : <Heart size={16} />}
                   {props.saved ? "طرح ذخیره شده" : "ذخیرهٔ طرح من"}

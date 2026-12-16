@@ -3,8 +3,10 @@ import test from "node:test";
 import fs from "node:fs";
 import Parser from "php-parser";
 import { isAllowedRequestOrigin } from "../lib/request-origin.ts";
+import { matchesProductCategory } from "../lib/products.ts";
 import {
   charmCategoryIds,
+  hasMiddleCharmTag,
   isCharmCategory,
   isCharmProduct,
 } from "../lib/charm-products.ts";
@@ -21,6 +23,34 @@ import {
   isImageAttribute,
   matchesVariation,
 } from "../lib/product-variations.ts";
+
+test("middle charm compatibility recognizes the internal WooCommerce tag", () => {
+  assert.equal(hasMiddleCharmTag([{ name: "چارم‌های میانی" }]), true);
+  assert.equal(hasMiddleCharmTag([{ name: "چارم های میانی میخورن" }]), true);
+  assert.equal(hasMiddleCharmTag([{ slug: encodeURIComponent("چارم-های-ميانی") }]), true);
+  assert.equal(hasMiddleCharmTag([{ slug: "middle-charms" }]), true);
+  assert.equal(hasMiddleCharmTag([{ name: "چارم‌ها" }, { slug: "not-middle-charms" }]), false);
+  assert.equal(hasMiddleCharmTag(), false);
+});
+
+test("shop collection filters match WooCommerce slugs and category names", () => {
+  const necklace = { category: encodeURIComponent("گردنبند") };
+  const bracelet = {
+    category: "new-arrivals",
+    categories: [{ id: 8, slug: "b-collection", name: "دستبند" }],
+  };
+  const ring = { category: "rings" };
+  const charm = { category: encodeURIComponent("چارم‌ها") };
+
+  assert.equal(matchesProductCategory(necklace, "necklace"), true);
+  assert.equal(matchesProductCategory(bracelet, "bracelet"), true);
+  assert.equal(matchesProductCategory(bracelet, "b-collection"), true);
+  assert.equal(matchesProductCategory(ring, "charms"), true);
+  assert.equal(matchesProductCategory(charm, "charms"), true);
+  assert.equal(matchesProductCategory(charm, "چارم‌ها"), true);
+  assert.equal(matchesProductCategory(bracelet, "charms"), false);
+  assert.equal(matchesProductCategory(necklace, "all"), true);
+});
 
 test("color and material choose the gallery photo independently of size", () => {
   const attributes = [

@@ -16,6 +16,7 @@ export interface CharmData {
   attachment?: { x: number; y: number };
   product_id?: number;
   available?: boolean;
+  middleCharm?: boolean;
 }
 
 interface PaletteCharmProps {

@@ -1,7 +1,32 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
 
 const plugin = "wordpress/wings-charm-anchor";
+const editorUrl = "https://anchor.test/editor";
+const saveUrl = "https://anchor.test/save?action=wings_charm_anchor_save";
+
+async function mockEditor(page: Page, charm: () => object) {
+  const template = fs.readFileSync(`${plugin}/editor.php`, "utf8");
+  const css = fs.readFileSync(`${plugin}/assets/editor.css`, "utf8");
+  const js = fs.readFileSync(`${plugin}/assets/editor.js`, "utf8");
+  await page.route(editorUrl, (route) => {
+    const config = JSON.stringify({
+      url: saveUrl,
+      nonce: "test",
+      size: 1024,
+      designerAnchor: { x: 50, y: 30 },
+      scale: { min: 25, max: 200, default: 100 },
+      charms: [{ id: 42, name: "Gold charm", ...charm() }],
+    }).replaceAll('"', "&quot;");
+    const html = template
+      .replace("<?php defined('ABSPATH') || exit; ?>", "")
+      .replace("<?php echo esc_attr(wp_json_encode($config)); ?>", config);
+    return route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style>${html}<script>${js}</script>`,
+    });
+  });
+}
 
 test("admin removes the background, aligns the charm, and reopens its saved anchor", async ({
   page,
@@ -21,37 +46,8 @@ test("admin removes the background, aligns the charm, and reopens its saved anch
   let featuredUploads = 0;
   let productImage = "";
   let scale: number | undefined;
-  const template = fs.readFileSync(`${plugin}/editor.php`, "utf8");
-  const css = fs.readFileSync(`${plugin}/assets/editor.css`, "utf8");
-  const js = fs.readFileSync(`${plugin}/assets/editor.js`, "utf8");
-  await page.route("https://anchor.test/editor", (route) => {
-    const config = JSON.stringify({
-      url: "/save",
-      nonce: "test",
-      size: 1024,
-      designerAnchor: { x: 50, y: 30 },
-      scale: { min: 25, max: 200, default: 100 },
-      charms: [
-        {
-          id: 42,
-          name: "Gold charm",
-          image,
-          media,
-          attachment,
-          featured,
-          scale,
-        },
-      ],
-    }).replaceAll('"', "&quot;");
-    const html = template
-      .replace("<?php defined('ABSPATH') || exit; ?>", "")
-      .replace("<?php echo esc_attr(wp_json_encode($config)); ?>", config);
-    return route.fulfill({
-      contentType: "text/html; charset=utf-8",
-      body: `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style>${html}<script>${js}</script>`,
-    });
-  });
-  await page.route("https://anchor.test/save", async (route) => {
+  await mockEditor(page, () => ({ image, media, attachment, featured, scale }));
+  await page.route(saveUrl, async (route) => {
     const request = route.request();
     const data = await new Response(new Uint8Array(request.postDataBuffer()!), {
       headers: { "content-type": request.headers()["content-type"] },
@@ -85,7 +81,7 @@ test("admin removes the background, aligns the charm, and reopens its saved anch
       },
     });
   });
-  await page.goto("https://anchor.test/editor");
+  await page.goto(editorUrl);
   const canvas = page.getByLabel("Charm artwork");
   const stage = page.getByRole("group", { name: "Charm alignment canvas" });
   await expect(canvas).toBeVisible();
@@ -246,4 +242,83 @@ test("admin removes the background, aligns the charm, and reopens its saved anch
   await page.reload();
   await expect(slider).toHaveValue("25");
   await expect(slider).toHaveAttribute("aria-valuetext", "25%");
+});
+
+test("save handles HTML errors and retries a rejected upload once with smaller WebPs", async ({ page }) => {
+  await mockEditor(page, () => ({
+    image: "",
+    media: 0,
+    featured: 0,
+    attachment: { x: 50, y: 30 },
+  }));
+  await page.goto(editorUrl);
+
+  const image = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    const context = canvas.getContext("2d")!;
+    const pixels = context.createImageData(256, 256);
+    let seed = 42;
+    for (let offset = 0; offset < pixels.data.length; offset += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      pixels.data[offset] = seed >>> 24;
+      pixels.data[offset + 1] = (seed >>> 16) & 255;
+      pixels.data[offset + 2] = (seed >>> 8) & 255;
+      const pixel = offset / 4;
+      const x = pixel % 256;
+      const y = Math.floor(pixel / 256);
+      pixels.data[offset + 3] = x >= 16 && x < 240 && y >= 16 && y < 240 ? 255 : 0;
+    }
+    context.putImageData(pixels, 0, 0);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "charm.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(image, "base64"),
+  });
+
+  const sizes: number[] = [];
+  await page.route(saveUrl, async (route) => {
+    const request = route.request();
+    sizes.push(request.postDataBuffer()!.length);
+    if (sizes.length === 1) {
+      return route.fulfill({
+        status: 502,
+        contentType: "text/html",
+        body: "<html><h1>Bad Gateway</h1></html>",
+      });
+    }
+    if (sizes.length === 2) {
+      return route.fulfill({
+        status: 413,
+        contentType: "text/html",
+        body: "<html><h1>Request Entity Too Large</h1></html>",
+      });
+    }
+    expect(sizes).toHaveLength(3);
+    expect(sizes[2]).toBeLessThan(sizes[1]);
+    const body = await new Response(new Uint8Array(request.postDataBuffer()!), {
+      headers: { "content-type": request.headers()["content-type"] },
+    }).formData();
+    expect(body.get("x")).toBe("49.9000");
+    for (const field of ["artwork", "product_image"])
+      expect((body.get(field) as File).type).toBe("image/webp");
+    return route.fulfill({
+      json: {
+        success: true,
+        data: { media: 90, featured: 101, scale: 100, attachment: { x: 49.9, y: 30 } },
+      },
+    });
+  });
+
+  await expect(page.getByLabel("Charm artwork")).toBeVisible();
+  await page.getByRole("group", { name: "Charm alignment canvas" }).press("ArrowRight");
+  const save = page.getByRole("button", { name: "Save WebP and anchor" });
+  await save.click();
+  await expect(page.getByRole("status")).toContainText("unexpected response (HTTP 502)");
+  expect(sizes).toHaveLength(1);
+  await save.click();
+  await expect(page.getByRole("status")).toContainText("Saved.");
+  expect(sizes).toHaveLength(3);
 });

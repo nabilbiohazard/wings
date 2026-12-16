@@ -28,4 +28,42 @@ foreach (array('necklace' => 'گردنبند', 'bracelet' => 'دستبند') as 
         $kind.' uses the correct angles at off-center attachment points');
 }
 unset($GLOBALS['product_terms'][10]);
+
+// Storefront data is advisory. Preparation and checkout read current product tags.
+$GLOBALS['product_tags'][10] = array((object) array('name'=>'چارم های میانی میخورن','slug'=>'base-compatibility'));
+$GLOBALS['product_tags'][40] = array((object) array('name'=>'چارم‌های میانی','slug'=>'middle-charms'));
+$GLOBALS['product_tags'][44] = array((object) array('name'=>'Internal','slug'=>rawurlencode('چارم-های-ميانی')));
+$single = $design;
+$single['charms'] = array($design['charms'][0]);
+$single['charms'][0]['charm'] = array('id'=>'woo-40');
+$clean = Wings_Designs::clean($single, $GLOBALS['products'][10], 1);
+check($clean['snapshot']['charms'][0]['charm']['product_id'] === 40, 'Tagged base accepts a tagged simple charm');
+check(strpos(wp_json_encode($clean['snapshot']), 'چارم‌های میانی') === false, 'Compatibility tag is omitted from the order snapshot');
+$single['charms'][0]['charm'] = array('id'=>'woo-43');
+$clean = Wings_Designs::clean($single, $GLOBALS['products'][10], 1);
+check($clean['snapshot']['charms'][0]['charm']['product_id'] === 43, 'Charm variation inherits its parent product tag');
+$single['charms'][0]['charm'] = array('id'=>'woo-42', 'middleCharm'=>true);
+$input = array('id'=>10,'quantity'=>1,'design'=>$single);
+$error = call_route('designs/prepare', 'POST', $input);
+check(status($error) === 409 && strpos($error->message, 'سازگار نیست') !== false, 'Design preparation rejects an untagged charm even if the request claims compatibility');
+rejected(function() use ($input) {private_call('clean_items', array($input));}, 409, 'Checkout rejects saved designs with incompatible charms');
+unset($GLOBALS['product_tags'][10]);
+$clean = Wings_Designs::clean($single, $GLOBALS['products'][10], 1);
+check($clean['snapshot']['charms'][0]['charm']['product_id'] === 42, 'Regular bases can use untagged charms');
+
+$GLOBALS['product_featured_images'][10] = 90;
+$base = $GLOBALS['products'][10];
+$custom = Wings_Charm_Layouts::get($base);
+check($custom['image'] === $standardLayout['image'], 'Existing design image takes precedence over the new main product photo');
+$GLOBALS['product_layouts'][10]['image'] = '';
+$fallback = Wings_Charm_Layouts::get($base);
+check($fallback['image'] === 'https://store.example/images/90.png' && $fallback['slots'] === $custom['slots'], 'Blank design image uses the main product photo with existing slots');
+$GLOBALS['product_featured_images'][10] = 91;
+check(Wings_Charm_Layouts::get($base)['image'] === 'https://store.example/images/91.png', 'Fallback follows changes to the main product photo');
+$single['product']['image'] = $fallback['image'];
+rejected(function() use ($single, $base) {Wings_Designs::clean($single, $base, 1);}, 409, 'Checkout rejects a design based on the previous fallback image');
+$single['product']['image'] = 'https://store.example/images/91.png';
+$clean = Wings_Designs::clean($single, $base, 1);
+check($clean['snapshot']['product']['image'] === $single['product']['image'], 'Checkout snapshots the image used on the design canvas');
+
 echo "\n".$passed." total WordPress checks passed.\n";

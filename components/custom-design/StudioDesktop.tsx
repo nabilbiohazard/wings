@@ -28,8 +28,9 @@ export function StudioDesktop(props: StudioWizardProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const workspace = useRef<HTMLDivElement>(null);
   const { product, placed, total, priced } = props;
+  const productImage = product?.productImage ?? product?.image;
   const rule = product ? designRules(product) : null;
-  const canSave = Boolean(product && placed.length && !props.saved);
+  const canSave = Boolean(product && placed.length && !props.saved && !props.saveBlocked);
   const snapshot = product
     ? { id: "current", product, charms: placed, savedAt: "" }
     : null;
@@ -129,9 +130,9 @@ export function StudioDesktop(props: StudioWizardProps) {
               <div className={styles.canvasToolbar}>
                 <div className={styles.productIdentity}>
                   <span className={styles.productThumbnail}>
-                    {product?.image ? (
+                    {productImage ? (
                       <Image
-                        src={product.image}
+                        src={productImage}
                         alt=""
                         fill
                         unoptimized
@@ -261,7 +262,8 @@ export function StudioDesktop(props: StudioWizardProps) {
               <div className={styles.canvasStatus}>
                 <MousePointer2 size={16} />
                 <p role="status" aria-live="polite">
-                  {props.hint ||
+                  {props.compatibilityError ||
+                    props.hint ||
                     props.message ||
                     (rule?.single
                       ? "یک چارم انتخاب کن؛ انتخاب بعدی جایگزین قبلی می‌شود."

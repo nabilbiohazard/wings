@@ -248,6 +248,7 @@
 .toolbar {
   display: flex;
   gap: 15px;
+  scroll-margin-top: var(--site-header-height, 140px);
   margin-top: 22px;
   padding-block: 18px;
   border-block: 1px solid #e4d7dc;

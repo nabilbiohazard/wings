@@ -32,7 +32,7 @@ async function pages<T>(
 }
 export async function getCharms(): Promise<CharmData[]> {
   try {
-    const [{ products, currency }, categories] = await Promise.all([
+    const [{ products, currency, middleCharmProductIds }, categories] = await Promise.all([
       getProductCatalogue(),
       pages<CharmCategory>("products/categories", { hide_empty: false }),
     ]);
@@ -41,6 +41,7 @@ export async function getCharms(): Promise<CharmData[]> {
     for (const product of products.filter((item) =>
       isCharmProduct(item, ids),
     )) {
+      const middleCharm = middleCharmProductIds.has(product.id);
       const image =
         product.image === "/images/product-placeholder.svg"
           ? ""
@@ -57,6 +58,7 @@ export async function getCharms(): Promise<CharmData[]> {
           result.push({
             id: `woo-${variation.id}`,
             product_id: variation.id,
+            middleCharm,
             name: `${product.name} · ${variation.attributes.map((item) => `${item.name}: ${item.option || "انتخاب نشده"}`).join("، ")}`,
             image: src,
             price: toToman(variation.price, currency),
@@ -75,6 +77,7 @@ export async function getCharms(): Promise<CharmData[]> {
         result.push({
           id: `woo-${product.id}`,
           product_id: product.id,
+          middleCharm,
           name: product.name,
           image: src,
           price: product.price,

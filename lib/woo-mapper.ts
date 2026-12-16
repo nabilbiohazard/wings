@@ -2,6 +2,7 @@ import { parseCharmLayout } from "./charm-layout";
 import { parseCharmArtwork } from "./charm-artwork";
 import { toToman } from "./commerce-types";
 import type { Product } from "./types";
+import type { ProductTag } from "./charm-products";
 
 function safeDecode(value: string) {
   try {
@@ -28,6 +29,7 @@ export interface WooProduct {
   sku?: string;
   images?: { src?: string | null }[];
   categories?: { id: string | number; name?: string; slug?: string }[];
+  tags?: ProductTag[];
   prices?: {
     price?: WooPrice;
     regular_price?: WooPrice;
@@ -62,10 +64,6 @@ export function mapWooProduct(
   product: WooProduct,
   storeCurrency: string,
 ): Product {
-  const charmLayout = parseCharmLayout(
-    product.meta_data?.find((item) => item.key === "_wings_charm_layout")
-      ?.value,
-  );
   const images: string[] =
     product.images
       ?.map((image) => image?.src)
@@ -73,20 +71,14 @@ export function mapWooProduct(
         (src): src is string => typeof src === "string" && src.length > 0,
       ) ?? [];
 
-  /*
-   * Store API:
-   * product.prices.price
-   *
-   * wc/v3:
-   * product.price
-   */
-  if (charmLayout?.image && images[0] !== charmLayout.image) {
-    images.unshift(charmLayout.image);
-  }
-
   if (product.sku === "BC-2" && images.length === 0) {
     images.push("/images/bracelet-bc-2.webp");
   }
+  const charmLayout = parseCharmLayout(
+    product.meta_data?.find((item) => item.key === "_wings_charm_layout")
+      ?.value,
+    images[0],
+  );
 
   const priceSource = product.prices?.price ?? product.price ?? 0;
 
@@ -148,7 +140,7 @@ export function mapWooProduct(
 
     onSale: product.on_sale ?? false,
 
-    image: charmLayout?.image ?? images[0] ?? "/images/product-placeholder.svg",
+    image: images[0] ?? "/images/product-placeholder.svg",
 
     images,
 

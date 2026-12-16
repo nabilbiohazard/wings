@@ -6,6 +6,26 @@ export type CharmCategory = {
   slug: string;
   parent: number;
 };
+
+export type ProductTag = { name?: string; slug?: string };
+
+export function hasMiddleCharmTag(tags: ProductTag[] = []) {
+  return tags.some(({ name, slug }) =>
+    [name, slug].some((value) => {
+      if (!value) return false;
+      try {
+        value = decodeURIComponent(value);
+      } catch {
+        // Keep malformed slugs as supplied.
+      }
+      const label = value
+        .replace(/[يك]/g, (letter) => (letter === "ي" ? "ی" : "ک"))
+        .replace(/[\s\u200c\u200d_-]/g, "");
+      return /^(?:چارم(?:های?)?میانی(?:میخورند?)?|middlecharms?)$/i.test(label);
+    }),
+  );
+}
+
 export function isCharmCategory(value: string) {
   try {
     value = decodeURIComponent(value);

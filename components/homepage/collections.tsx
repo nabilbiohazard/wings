@@ -1,9 +1,7 @@
-"use client";
-
 import Image from "next/image";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "../icon";
-import { useShop } from "../shop-provider";
 
 const collectionCards = [
   {
@@ -49,12 +47,9 @@ function PinkBorder({ children }: { children: ReactNode }) {
 }
 
 function CollectionCard({ card }: CollectionCardProps) {
-  const { setCategory } = useShop();
-
   return (
-    <a
-      href="#new-arrivals"
-      onClick={() => setCategory(card.id)}
+    <Link
+      href={`/shop?category=${card.id}#shop-products`}
       className="group relative isolate block h-full min-h-[430px] overflow-hidden rounded-[32px] bg-[#211914] sm:min-h-[500px]"
     >
       <Image
@@ -91,7 +86,7 @@ function CollectionCard({ card }: CollectionCardProps) {
           </span>
         </div>
       </div>
-    </a>
+    </Link>
   );
 }
 

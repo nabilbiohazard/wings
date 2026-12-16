@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Wings Charm Anchor
  * Description: Prepare transparent charm artwork and set its attachment point for the Wings designer.
- * Version: 1.0.2
+ * Version: 1.0.3
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
  */
 defined('ABSPATH') || exit;
 
 final class Wings_Charm_Anchor {
-    const VERSION = '1.0.2';
+    const VERSION = '1.0.3';
     const KEY = '_wings_charm_artwork';
     const SIZE = 1024;
     const DESIGNER_ANCHOR = array('x' => 50, 'y' => 30);
@@ -94,7 +94,8 @@ final class Wings_Charm_Anchor {
             echo '<div class="wrap"><h1>Charm Anchor</h1><p>The charm catalogue could not be loaded. Refresh to try again.</p></div>';
             return;
         }
-        $config = array('url' => admin_url('admin-ajax.php'), 'nonce' => wp_create_nonce('wings_charm_anchor'), 'size' => self::SIZE, 'designerAnchor' => self::DESIGNER_ANCHOR, 'scale' => self::SCALE, 'charms' => $charms);
+        $url = add_query_arg('action', 'wings_charm_anchor_save', admin_url('admin-ajax.php'));
+        $config = array('url' => $url, 'nonce' => wp_create_nonce('wings_charm_anchor'), 'size' => self::SIZE, 'designerAnchor' => self::DESIGNER_ANCHOR, 'scale' => self::SCALE, 'charms' => $charms);
         require __DIR__ . '/editor.php';
     }
 
@@ -137,8 +138,17 @@ final class Wings_Charm_Anchor {
         }
     }
 
+    public static function session_expired() {
+        wp_send_json_error(array('message' => 'Your WordPress session expired. Sign in again and refresh this editor.'), 403);
+    }
+
     public static function save() {
-        check_ajax_referer('wings_charm_anchor', 'nonce');
+        // The AJAX action is in the URL so WordPress can route the request even if PHP discards the POST body.
+        $post_limit = wp_convert_hr_to_bytes(ini_get('post_max_size'));
+        if ($post_limit > 0 && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $post_limit && empty($_POST)) {
+            wp_send_json_error(array('message' => 'The WebP upload exceeds the server limit.'), 413);
+        }
+        if (false === check_ajax_referer('wings_charm_anchor', 'nonce', false)) self::session_expired();
         $id = isset($_POST['product']) && is_string($_POST['product']) ? absint($_POST['product']) : 0;
         $product = $id && function_exists('wc_get_product') ? wc_get_product($id) : false;
         if (!current_user_can('upload_files') || !self::editable($product) || !class_exists('Wings_Designs') ||
@@ -170,6 +180,12 @@ final class Wings_Charm_Anchor {
             (!$new_thumbnail && (!$previous_featured || $new_artwork || $coordinates !== $current['attachment'] || $scale !== $current['scale']))) {
             wp_send_json_error(array('message' => 'Choose an image and save it with its alignment.'), 400);
         }
+        foreach (array('artwork', 'product_image') as $field) {
+            $upload = $_FILES[$field] ?? array();
+            if (($upload['error'] ?? null) === UPLOAD_ERR_INI_SIZE || ($upload['size'] ?? 0) > 5 * 1024 * 1024) {
+                wp_send_json_error(array('message' => 'The WebP upload exceeds the server limit.'), 413);
+            }
+        }
         $media = $previous;
         if ($new_artwork) {
             $media = self::upload('artwork', $id);
@@ -200,6 +216,7 @@ final class Wings_Charm_Anchor {
 
 add_action('admin_menu', array('Wings_Charm_Anchor', 'menu'));
 add_action('wp_ajax_wings_charm_anchor_save', array('Wings_Charm_Anchor', 'save'));
+add_action('wp_ajax_nopriv_wings_charm_anchor_save', array('Wings_Charm_Anchor', 'session_expired'));
 add_filter('wings_design_charm_artwork', array('Wings_Charm_Anchor', 'artwork'), 10, 2);
 add_filter('woocommerce_rest_prepare_product_object', array('Wings_Charm_Anchor', 'rest'), 10, 2);
 add_filter('woocommerce_rest_prepare_product_variation_object', array('Wings_Charm_Anchor', 'rest'), 10, 2);

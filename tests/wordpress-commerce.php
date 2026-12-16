@@ -16,7 +16,10 @@ function apply_filters($name, $value, ...$args) {
 }
 function remove_action($name,$fn,$priority=10) { $GLOBALS['hooks'][$name]=array_filter($GLOBALS['hooks'][$name] ?? array(),function($entry)use($fn){return $entry!==$fn;}); }
 function get_option($key,$default=null) { return $key === 'wings_schema' ? Wings_Commerce::VERSION : ($GLOBALS['options'][$key] ?? $default); }
-function wp_get_post_terms($id=0){return $GLOBALS['product_terms'][$id] ?? array();}
+function wp_get_post_terms($id=0, $taxonomy='product_cat') {
+    $store = $taxonomy === 'product_tag' ? 'product_tags' : 'product_terms';
+    return $GLOBALS[$store][$id] ?? array();
+}
 function get_terms($args){return array((object)array('term_id'=>100,'name'=>'چارم','slug'=>'charms'), (object)array('term_id'=>102,'name'=>'فلزی','slug'=>'metal'));}
 function get_term_children($id,$taxonomy){return $id===100 ? array(102) : array();}
 function has_term($terms,$taxonomy,$id){return in_array($id,array(40,41,42,44),true);}
@@ -150,7 +153,7 @@ class FakeProduct {
     function get_parent_id(){return $this->parent;} function is_purchasable(){return true;} function is_in_stock(){return $this->stock>0;}
     function has_enough_stock($q){return $q <= $this->stock;} function is_sold_individually(){return false;}
     function get_variation_attributes(){return $this->type==='variable' ? array('pa_color'=>array('pink','blue')) : array('attribute_pa_color'=>$this->id===22 ? '' : 'pink');}
-    function get_name(){return $this->id===50 ? 'لباس زنانه' : 'گردنبند پروانه';} function get_price(){return $this->id===40 ? 100000 : $GLOBALS['server_price'];} function get_image_id(){return $this->id>=40 && $this->id<50 ? $this->id : 0;}
+    function get_name(){return $this->id===50 ? 'لباس زنانه' : 'گردنبند پروانه';} function get_price(){return $this->id===40 ? 100000 : $GLOBALS['server_price'];} function get_image_id(){return $GLOBALS['product_featured_images'][$this->id] ?? ($this->id>=40 && $this->id<50 ? $this->id : 0);}
     function get_children(){return $this->id===44 ? array(43) : array();}
     function get_slug(){return 'product-'.$this->id;}
 }

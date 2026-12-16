@@ -9,39 +9,17 @@ import "swiper/css";
 import "swiper/css/pagination";
 import styles from "./new-arrivals.module.css";
 
-import { persianNumber } from "@/lib/products";
-import type { Product } from "@/lib/types";
+import { matchesProductCategory, persianNumber } from "@/lib/products";
 import { ProductCard, ProductPreviewCard } from "../product-card";
 import { Icon } from "../icon";
 import { Reveal } from "../reveal";
 import { useShop } from "../shop-provider";
 
 const filters = [
-  { id: "all", name: "همه", matches: [] },
-  {
-    id: "necklace",
-    name: "گردنبند",
-    matches: ["necklace", "necklaces", "گردنبند"],
-  },
-  {
-    id: "bracelet",
-    name: "دستبند",
-    matches: ["bracelet", "bracelets", "دستبند"],
-  },
-  {
-    id: "charms",
-    name: "انگشتر و چارم",
-    matches: [
-      "charms",
-      "charm",
-      "rings",
-      "ring",
-      "چارم",
-      "چارم‌ها",
-      "انگشتر",
-      "انگشتر و چارم",
-    ],
-  },
+  { id: "all", name: "همه" },
+  { id: "necklace", name: "گردنبند" },
+  { id: "bracelet", name: "دستبند" },
+  { id: "charms", name: "انگشتر و چارم" },
 ] as const;
 
 // Layout previews fill empty slots until the catalog has seven real products.
@@ -89,29 +67,6 @@ const subscribeToHydration = () => () => {};
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
 
-function normalizeCategory(value: string) {
-  try {
-    value = decodeURIComponent(value);
-  } catch {
-    // Preserve catalog slugs containing literal percent signs.
-  }
-  return value
-    .toLowerCase()
-    .replace(/ي/g, "ی")
-    .replace(/ك/g, "ک")
-    .replace(/[\s\u200c_-]+/g, "")
-    .trim();
-}
-
-function matchesCategory(product: Product, filter: (typeof filters)[number]) {
-  if (filter.id === "all") return true;
-  const names = [
-    product.category,
-    ...(product.categories ?? []).flatMap(({ slug, name }) => [slug, name]),
-  ].map(normalizeCategory);
-  return filter.matches.some((name) => names.includes(normalizeCategory(name)));
-}
-
 export function NewArrivals() {
   const { category, setCategory, products, productsLoading, productsError } =
     useShop();
@@ -126,7 +81,7 @@ export function NewArrivals() {
   const activeFilter =
     filters.find((filter) => filter.id === category) ?? filters[0];
   const selectedProducts = products
-    .filter((product) => matchesCategory(product, activeFilter))
+    .filter((product) => matchesProductCategory(product, activeFilter.id))
     .slice(0, 7);
   const previews = previewNames[activeFilter.id].slice(selectedProducts.length);
 

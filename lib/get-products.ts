@@ -1,6 +1,7 @@
 import woo, { getWooCurrency } from "./woocommerce";
 import { mapWooProduct, type WooProduct } from "./woo-mapper";
 import type { Product } from "./types";
+import { hasMiddleCharmTag } from "./charm-products";
 
 export async function getProducts(): Promise<Product[]> {
   return (await getProductCatalogue()).products;
@@ -17,7 +18,12 @@ export async function getProductCatalogue() {
       }),
       getWooCurrency(),
     ]);
-    const mapProduct = (product: WooProduct) => mapWooProduct(product, currency);
+    const middleCharmProductIds = new Set<number>();
+    function mapProduct(product: WooProduct) {
+      const mapped = mapWooProduct(product, currency);
+      if (hasMiddleCharmTag(product.tags)) middleCharmProductIds.add(mapped.id);
+      return mapped;
+    }
 
     const reportedPages = Number(firstPage.headers?.["x-wp-totalpages"] ?? 1);
     const totalPages = Number.isFinite(reportedPages)
@@ -42,7 +48,7 @@ export async function getProductCatalogue() {
       products.push(...pages.flatMap((page) => page.data.map(mapProduct)));
     }
 
-    return { products, currency };
+    return { products, currency, middleCharmProductIds };
   } catch {
     // Axios errors carry API credentials in config/request. Never pass them to Next's error logger.
     throw new Error("دریافت محصولات از ووکامرس انجام نشد.");

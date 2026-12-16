@@ -32,6 +32,7 @@ test("admin can drag, nudge, undo, add/remove slots and save coordinates", async
         "data-initial",
         JSON.stringify({ ...data.defaults, image: data.image }),
       );
+      root.setAttribute("data-image", "https://example.org/featured.webp");
     },
     { defaults, image },
   );
@@ -86,6 +87,15 @@ test("admin can drag, nudge, undo, add/remove slots and save coordinates", async
   ).slots[0];
   expect(moved.x).toBeCloseTo(420, 0);
   expect(moved.y).toBeCloseTo(180, 0);
+  const preview = page.locator(".wings-layout-image");
+  await expect(preview).toHaveAttribute("src", image);
+  await page.getByRole("button", { name: "Use main product image" }).click();
+  await expect(preview).toHaveAttribute("src", "https://example.org/featured.webp");
+  const fallback = JSON.parse(await page.locator("#wings-layout-value").inputValue());
+  expect(fallback.image).toBe("");
+  expect(fallback.slots[0]).toEqual(moved);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(preview).toHaveAttribute("src", image);
   await page.screenshot({
     path: `.backups/charm-layout-editor-${test.info().project.name}.png`,
     fullPage: true,

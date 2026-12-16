@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowDown,
   ArrowUpLeft,
@@ -11,10 +12,9 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
-import { categories } from "@/lib/products";
+import { categories, matchesProductCategory } from "@/lib/products";
 import type { Product } from "@/lib/types";
 import { ProductCard } from "../product-card";
-import { useShop } from "../shop-provider";
 import styles from "./shop-catalogue.module.css";
 
 type Filters = {
@@ -68,7 +68,7 @@ export function ShopCatalogue({
   products: Product[];
   failed?: boolean;
 }) {
-  const { category, setCategory } = useShop();
+  const category = useSearchParams().get("category") || "all";
   const [filters, setFilters] = useState<Filters>(empty);
   const [draft, setDraft] = useState<Filters>(empty);
   const [query, setQuery] = useState("");
@@ -84,6 +84,16 @@ export function ShopCatalogue({
   }, []);
   const selected = { ...filters, category };
 
+  function setCategory(next: string) {
+    setVisible(24);
+    if (next === category) return;
+
+    const url = new URL(window.location.href);
+    if (next === "all") url.searchParams.delete("category");
+    else url.searchParams.set("category", next);
+    window.history.pushState(null, "", url);
+  }
+
   const availableCategories = useMemo(() => {
     const found = new Map<string, string>();
     products.forEach((product) =>
@@ -91,12 +101,12 @@ export function ShopCatalogue({
     );
     products.forEach((product) => {
       if (product.category !== "all" && !found.has(product.category))
-        found.set(
-          product.category,
-          categories.find((item) => item.id === product.category)?.name ||
-            product.category,
-        );
+        found.set(product.category, product.category);
     });
+    for (const { id, name } of categories) {
+      if (products.some((product) => matchesProductCategory(product, id)))
+        found.set(id, name);
+    }
     return [...found].sort(
       ([a], [b]) =>
         categories.findIndex((item) => item.id === a) -
@@ -120,12 +130,7 @@ export function ShopCatalogue({
     const minimum = selected.min ? parsePrice(selected.min) : 0;
     const maximum = selected.max ? parsePrice(selected.max) : Infinity;
     const result = products.filter((product) => {
-      if (
-        selected.category !== "all" &&
-        product.category !== selected.category &&
-        !product.categories?.some((item) => item.slug === selected.category)
-      )
-        return false;
+      if (!matchesProductCategory(product, selected.category)) return false;
       if (product.price < minimum || product.price > maximum) return false;
       if (selected.stock && product.isInStock === false) return false;
       if (selected.sale && !product.onSale) return false;
@@ -187,7 +192,6 @@ export function ShopCatalogue({
     setCategory("all");
     setDraft(empty);
     setQuery("");
-    setVisible(24);
   }
   function openFilters() {
     setDraft({ ...filters, category });
@@ -196,7 +200,6 @@ export function ShopCatalogue({
   function apply() {
     setFilters({ ...draft, category: "all" });
     setCategory(draft.category);
-    setVisible(24);
     setOpen(false);
   }
   useEffect(() => {
@@ -235,9 +238,7 @@ export function ShopCatalogue({
                 <span>
                   {format(
                     products.filter(
-                      (product) =>
-                        product.category === slug ||
-                        product.categories?.some((item) => item.slug === slug),
+                      (product) => matchesProductCategory(product, slug),
                     ).length,
                   )}
                 </span>
@@ -388,10 +389,7 @@ export function ShopCatalogue({
         <button
           type="button"
           aria-pressed={category === "all"}
-          onClick={() => {
-            setCategory("all");
-            setVisible(24);
-          }}
+          onClick={() => setCategory("all")}
           className={styles.categoryCard}
         >
           <span className={styles.allCategory}>
@@ -405,10 +403,7 @@ export function ShopCatalogue({
             key={item.id}
             type="button"
             aria-pressed={category === item.id}
-            onClick={() => {
-              setCategory(item.id);
-              setVisible(24);
-            }}
+            onClick={() => setCategory(item.id)}
             className={styles.categoryCard}
           >
             <span className={styles.allCategory}>
@@ -558,10 +553,8 @@ export function ShopCatalogue({
             )}
           </div>
           {controls(selected, (patch) => {
-            if (patch.category !== undefined) {
-              setCategory(patch.category);
-              setVisible(24);
-            } else update(patch);
+            if (patch.category !== undefined) setCategory(patch.category);
+            else update(patch);
           })}
         </aside>
         <div className="min-w-0">

@@ -6,9 +6,10 @@ export type CharmLayout = {
   slots: CharmSlot[];
 };
 
-export function parseCharmLayout(raw: unknown): CharmLayout | undefined {
+export function parseCharmLayout(raw: unknown, productImage?: string): CharmLayout | undefined {
   if (!raw || typeof raw !== "object") return;
   const layout = raw as CharmLayout;
+  const image = layout.image === "" ? productImage : (layout.image ?? productImage);
   if (
     layout.version !== 1 ||
     !Array.isArray(layout.slots) ||
@@ -17,8 +18,8 @@ export function parseCharmLayout(raw: unknown): CharmLayout | undefined {
     !Number.isInteger(layout.maxCharms) ||
     layout.maxCharms < 1 ||
     layout.maxCharms > layout.slots.length ||
-    typeof layout.image !== "string" ||
-    !/^https?:\/\//.test(layout.image)
+    typeof image !== "string" ||
+    !/^https?:\/\//.test(image)
   )
     return;
   const keys = new Set<string>();
@@ -39,7 +40,7 @@ export function parseCharmLayout(raw: unknown): CharmLayout | undefined {
     if (keys.has(key)) return;
     keys.add(key);
   }
-  return layout;
+  return { ...layout, image };
 }
 
 export function placementSlots(product: {

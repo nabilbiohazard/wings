@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Wings Commerce
  * Description: Private Next.js bridge for WooCommerce customer accounts, password or SMS login, and orders without online payment.
- * Version: 1.4.2
+ * Version: 1.4.4
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
  */
@@ -11,7 +11,7 @@ require_once __DIR__ . '/designs.php';
 require_once __DIR__ . '/charm-layouts.php';
 
 final class Wings_Commerce {
-    const VERSION = '1.4.2';
+    const VERSION = '1.4.4';
     private static $uid = 0;
     private static $session_key = '';
     private static function setting($name) {
