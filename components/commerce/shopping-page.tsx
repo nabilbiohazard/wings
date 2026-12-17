@@ -5,13 +5,14 @@ import Link from "next/link";
 import { ArrowUpLeft, Flower2, Heart, ShoppingBag } from "lucide-react";
 import { HeaderBackdrop } from "../header-backdrop";
 import { Wishlist } from "../wishlist";
-import { useShop } from "../shop-provider";
+import { useShop, useShopProducts } from "../shop-provider";
 import { removeSavedDesign, useSavedDesigns } from "@/lib/saved-designs";
 import { CartView } from "./cart-view";
 import styles from "./shopping-page.module.css";
 
 export function ShoppingPage({ kind }: { kind: "cart" | "wishlist" }) {
-  const { products, favorites, toggleFavorite, productsLoading, productsError, openPanel } = useShop();
+  const { favorites, toggleFavorite, openPanel } = useShop();
+  const { products, productsLoading, productsError } = useShopProducts(kind === "wishlist");
   const designs = useSavedDesigns();
   const [error, setError] = useState("");
   const isCart = kind === "cart";

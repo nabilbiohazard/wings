@@ -14,7 +14,7 @@ import type { Product } from "@/lib/types";
 import { ProductCard } from "../product-card";
 import { Icon } from "../icon";
 import { Reveal } from "../reveal";
-import { useShop } from "../shop-provider";
+import { useShop, useShopProducts } from "../shop-provider";
 
 type CategoryResult = {
   category: string;
@@ -26,8 +26,8 @@ const clientSnapshot = () => true;
 const serverSnapshot = () => false;
 
 export function NewArrivals() {
-  const { category, setCategory, products, productsLoading, productsError } =
-    useShop();
+  const { category, setCategory } = useShop();
+  const { products, productsLoading, productsError } = useShopProducts();
   const slider = useRef<SwiperInstance | null>(null);
   // Keep SSR and the first hydration render identical before reading slider edges.
   const hydrated = useSyncExternalStore(

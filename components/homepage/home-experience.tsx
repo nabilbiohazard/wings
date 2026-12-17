@@ -15,7 +15,7 @@ import {
   Play,
   Sparkles,
 } from "lucide-react";
-import { useShop } from "@/components/shop-provider";
+import { useShop, useShopProducts } from "@/components/shop-provider";
 import { ProductCard } from "@/components/product-card";
 import { BlogImage } from "@/components/blog/blog-image";
 import {
@@ -72,7 +72,8 @@ function matches(product: Product, category: string) {
 }
 
 export function HomeExperience({ posts }: { posts: BlogPost[] }) {
-  const { products, productsLoading, productsError, setCategory } = useShop();
+  const { setCategory } = useShop();
+  const { products, productsLoading, productsError } = useShopProducts();
   const [filter, setFilter] = useState("all");
   const [playing, setPlaying] = useState(false);
   const selected = products.filter((item) => matches(item, filter)).slice(0, 4);

@@ -1,18 +1,20 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useSavedDesigns, removeSavedDesign } from "@/lib/saved-designs";
-import { Wishlist } from "./wishlist";
 import { categories, persianNumber } from "@/lib/products";
 import type { Category, Product } from "@/lib/types";
 import { Icon } from "./icon";
 import { useCommerce } from "./commerce/provider";
-import { LoginForm } from "./commerce/login-form";
-import { CartView } from "./commerce/cart-view";
-import { ProductPurchase } from "./commerce/product-purchase";
 import type { CartItem } from "@/lib/commerce-types";
+
+const Wishlist = dynamic(() => import("./wishlist").then((module) => module.Wishlist));
+const LoginForm = dynamic(() => import("./commerce/login-form").then((module) => module.LoginForm));
+const CartView = dynamic(() => import("./commerce/cart-view").then((module) => module.CartView));
+const ProductPurchase = dynamic(() => import("./commerce/product-purchase").then((module) => module.ProductPurchase));
 
 type Panel = "search" | "wishlist" | "cart" | "account" | "product" | null;
 
@@ -30,6 +32,7 @@ type ShopContextValue = {
   products: Product[];
   productsLoading: boolean;
   productsError: boolean;
+  loadProducts: () => void;
 
   openPanel: (panel: Panel) => void;
 
@@ -46,6 +49,16 @@ export function useShop() {
   }
 
   return context;
+}
+
+export function useShopProducts(enabled = true) {
+  const { products, productsLoading, productsError, loadProducts } = useShop();
+
+  useEffect(() => {
+    if (enabled) loadProducts();
+  }, [enabled, loadProducts]);
+
+  return { products, productsLoading, productsError };
 }
 
 function MiniProduct({
@@ -104,6 +117,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState(false);
+  const productsRequested = useRef(false);
 
   const [panel, setPanel] = useState<Panel>(null);
 
@@ -136,7 +150,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     setPanel("product");
   };
 
-  useEffect(() => {
+  const loadProducts = useCallback(() => {
+    if (productsRequested.current) return;
+    productsRequested.current = true;
+
     fetch("/api/woo/products")
       .then((response) => {
         if (!response.ok) throw new Error("Unable to load products");
@@ -186,17 +203,17 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       .trim();
   };
 
-  const searchResults = products.filter((product) => {
-    const categoryName = categories.find(
-      (item) => item.id === product.category,
-    )?.name;
-
-    const searchable = `${product.name}
-        ${product.english}
-        ${categoryName}`;
-
-    return normalize(searchable).includes(normalize(query));
-  });
+  const normalizedQuery = panel === "search" ? normalize(query) : "";
+  const searchResults =
+    panel === "search"
+      ? products.filter((product) => {
+          const categoryName = categories.find(
+            (item) => item.id === product.category,
+          )?.name;
+          const searchable = `${product.name}\n        ${product.english}\n        ${categoryName}`;
+          return normalize(searchable).includes(normalizedQuery);
+        })
+      : [];
 
   const titles: Record<Exclude<Panel, null>, string> = {
     search: "دنبال کدام تکه شادی می‌گردی؟",
@@ -224,8 +241,11 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     products,
     productsLoading,
     productsError,
+    loadProducts,
 
     openPanel: (next) => {
+      if (next === "search") loadProducts();
+
       if (next === "cart" || next === "wishlist") {
         setPanel(null);
         router.push(next === "cart" ? "/cart" : "/wishlist");

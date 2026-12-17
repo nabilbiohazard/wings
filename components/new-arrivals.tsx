@@ -13,7 +13,7 @@ import { categories } from "@/lib/products";
 import { ProductCard } from "./product-card";
 import { Icon } from "./icon";
 import { Reveal } from "./reveal";
-import { useShop } from "./shop-provider";
+import { useShop, useShopProducts } from "./shop-provider";
 
 const filters = [
   {
@@ -24,7 +24,8 @@ const filters = [
 ];
 
 export function NewArrivals() {
-  const { category, setCategory, products } = useShop();
+  const { category, setCategory } = useShop();
+  const { products } = useShopProducts();
 
   const prevRef = useRef<HTMLButtonElement>(null);
 
