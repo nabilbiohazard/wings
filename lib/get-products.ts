@@ -4,6 +4,30 @@ import type { Product } from "./types";
 import { hasMiddleCharmTag } from "./charm-products";
 
 const SHOP_PRODUCTS_TTL_MS = 30_000;
+const SHOP_PRODUCT_FIELDS = [
+  "id",
+  "type",
+  "name",
+  "slug",
+  "sku",
+  "images",
+  "categories",
+  "attributes",
+  "prices",
+  "price",
+  "regular_price",
+  "sale_price",
+  "on_sale",
+  "is_in_stock",
+  "stock_status",
+  "stock_availability",
+  "is_purchasable",
+  "purchasable",
+  "average_rating",
+  "review_count",
+  "has_options",
+] satisfies Array<keyof WooProduct>;
+
 let cachedShopProducts: { products: Product[]; expiresAt: number } | undefined;
 let pendingShopProducts: Promise<Product[]> | undefined;
 
@@ -12,7 +36,7 @@ export function getProducts(): Promise<Product[]> {
     return Promise.resolve(cachedShopProducts.products);
   }
 
-  pendingShopProducts ??= getProductCatalogue()
+  pendingShopProducts ??= getProductCatalogue(SHOP_PRODUCT_FIELDS.join(","))
     .then(({ products }) => {
       cachedShopProducts = { products, expiresAt: performance.now() + SHOP_PRODUCTS_TTL_MS };
       return products;
@@ -24,15 +48,15 @@ export function getProducts(): Promise<Product[]> {
   return pendingShopProducts;
 }
 
-export async function getProductCatalogue() {
+export async function getProductCatalogue(fields?: string) {
   try {
-    const perPage = 100;
+    const query = {
+      per_page: 100,
+      status: "publish",
+      ...(fields ? { _fields: fields } : {}),
+    };
     const [firstPage, currency] = await Promise.all([
-      woo.get("products", {
-        per_page: perPage,
-        page: 1,
-        status: "publish",
-      }),
+      woo.get("products", { ...query, page: 1 }),
       getWooCurrency(),
     ]);
     const middleCharmProductIds = new Set<number>();
@@ -54,12 +78,7 @@ export async function getProductCatalogue() {
       const pages = await Promise.all(
         Array.from(
           { length: Math.min(4, totalPages - start + 1) },
-          (_, index) =>
-            woo.get("products", {
-              per_page: perPage,
-              page: start + index,
-              status: "publish",
-            }),
+          (_, index) => woo.get("products", { ...query, page: start + index }),
         ),
       );
       products.push(...pages.flatMap((page) => page.data.map(mapProduct)));
