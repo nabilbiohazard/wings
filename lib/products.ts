@@ -9,6 +9,23 @@ export const categories = [
   { id: "charms", name: "انگشتر و چارم", english: "Rings & Charms", tagline: "داستان خودت را بساز", image: "/images/collection-charms-new.png" },
 ];
 
+export const homeProductCategories = [
+  { id: "all", name: "همه", aliases: [] },
+  {
+    id: "necklace",
+    name: "گردبند",
+    aliases: ["necklace", "necklaces", "گردبند", "گردنبند", "گردنبندها", "گردنبند خودت بساز", "گرذنبند خودت بساز"],
+  },
+  {
+    id: "bracelet",
+    name: "دستبند",
+    aliases: ["bracelet", "bracelets", "دستبند", "دستبندها", "دستبند خودت بساز"],
+  },
+  { id: "charms", name: "چارم", aliases: ["charm", "charms", "چارم", "چارم‌ها"] },
+  { id: "rings", name: "انگشتر", aliases: ["ring", "rings", "انگشتر", "انگشترها"] },
+  { id: "earrings", name: "گوشواره", aliases: ["earring", "earrings", "گوشواره", "گوشواره‌ها"] },
+] as const;
+
 const categoryAliases = new Map([
   ["necklace", ["necklace", "necklaces", "گردنبند", "گردنبندها"]],
   ["bracelet", ["bracelet", "bracelets", "دستبند", "دستبندها"]],
@@ -24,7 +41,7 @@ function decodeCategory(value: string) {
   }
 }
 
-function normalizeCategory(value: string) {
+export function normalizeCategory(value: string) {
   return decodeCategory(value)
     .toLowerCase()
     .replace(/ي/g, "ی")

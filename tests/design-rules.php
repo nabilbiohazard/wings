@@ -31,23 +31,24 @@ unset($GLOBALS['product_terms'][10]);
 
 // Storefront data is advisory. Preparation and checkout read current product tags.
 $GLOBALS['product_tags'][10] = array((object) array('name'=>'چارم های میانی میخورن','slug'=>'base-compatibility'));
-$GLOBALS['product_tags'][40] = array((object) array('name'=>'چارم‌های میانی','slug'=>'middle-charms'));
+$GLOBALS['product_tags'][40] = array((object) array('name'=>'Internal','slug'=>'middel-charm'));
 $GLOBALS['product_tags'][44] = array((object) array('name'=>'Internal','slug'=>rawurlencode('چارم-های-ميانی')));
 $single = $design;
 $single['charms'] = array($design['charms'][0]);
-$single['charms'][0]['charm'] = array('id'=>'woo-40');
-$clean = Wings_Designs::clean($single, $GLOBALS['products'][10], 1);
-check($clean['snapshot']['charms'][0]['charm']['product_id'] === 40, 'Tagged base accepts a tagged simple charm');
-check(strpos(wp_json_encode($clean['snapshot']), 'چارم‌های میانی') === false, 'Compatibility tag is omitted from the order snapshot');
-$single['charms'][0]['charm'] = array('id'=>'woo-43');
-$clean = Wings_Designs::clean($single, $GLOBALS['products'][10], 1);
-check($clean['snapshot']['charms'][0]['charm']['product_id'] === 43, 'Charm variation inherits its parent product tag');
-$single['charms'][0]['charm'] = array('id'=>'woo-42', 'middleCharm'=>true);
-$input = array('id'=>10,'quantity'=>1,'design'=>$single);
-$error = call_route('designs/prepare', 'POST', $input);
-check(status($error) === 409 && strpos($error->message, 'سازگار نیست') !== false, 'Design preparation rejects an untagged charm even if the request claims compatibility');
-rejected(function() use ($input) {private_call('clean_items', array($input));}, 409, 'Checkout rejects saved designs with incompatible charms');
+$mixed = $design;
+$mixed['charms'][0]['charm'] = array('id'=>'woo-40', 'middleCharm'=>false);
+$mixed['charms'][1]['charm'] = array('id'=>'woo-42');
+$clean = Wings_Designs::clean($mixed, $GLOBALS['products'][10], 1);
+check(array_column(array_column($clean['snapshot']['charms'], 'charm'), 'product_id') === array(40, 42), 'Tagged base accepts middle and hanging charms in the same design');
+check(strpos(wp_json_encode($clean['snapshot']), 'middel-charm') === false, 'Compatibility tag is omitted from the order snapshot');
 unset($GLOBALS['product_tags'][10]);
+$input = array('id'=>10,'quantity'=>1,'design'=>$mixed);
+$error = call_route('designs/prepare', 'POST', $input);
+check(status($error) === 409 && strpos($error->message, 'سازگار نیست') !== false, 'Design preparation rejects a middle charm for an untagged base even with a false client flag');
+rejected(function() use ($input) {private_call('clean_items', array($input));}, 409, 'Checkout rejects saved designs with incompatible charms');
+$single['charms'][0]['charm'] = array('id'=>'woo-43');
+rejected(function() use ($single) {Wings_Designs::clean($single, $GLOBALS['products'][10], 1);}, 409, 'A middle charm variation inherits the restriction from its parent product tag');
+$single['charms'][0]['charm'] = array('id'=>'woo-42');
 $clean = Wings_Designs::clean($single, $GLOBALS['products'][10], 1);
 check($clean['snapshot']['charms'][0]['charm']['product_id'] === 42, 'Regular bases can use untagged charms');
 

@@ -7,15 +7,18 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Icon } from "../icon";
 import { persianNumber } from "@/lib/products";
+import type { HomeCharmCollectionId, HomeCharmCollections, HomeCollectionCharm } from "@/lib/home-charm-collections";
 import { CharmArt, type CharmMotif } from "./charm-art";
 import styles from "./charms.module.css";
 
-type Charm = { name: string; motif: CharmMotif; color: string };
+type Illustration = { name: string; motif: CharmMotif; color: string };
+type Charm = Illustration | HomeCollectionCharm;
 type Campaign = {
-  id: string;
+  id: HomeCharmCollectionId;
   name: string;
   english: string;
   video: string;
@@ -24,7 +27,7 @@ type Campaign = {
   color: string;
   ink: string;
   cardColor?: string;
-  charms: Charm[];
+  charms: Illustration[];
 };
 
 const campaigns: Campaign[] = [
@@ -146,13 +149,51 @@ const campaigns: Campaign[] = [
   },
 ];
 
+function CharmImage({ charm, featured = false }: { charm: Charm; featured?: boolean }) {
+  const className = featured ? styles.largeArt : styles.smallArt;
+  if ("motif" in charm) {
+    return <CharmArt motif={charm.motif} color={charm.color} className={className} />;
+  }
+
+  const size = featured ? 192 : 96;
+  return (
+    <Image
+      unoptimized
+      src={charm.image || "/images/product-placeholder.svg"}
+      alt=""
+      width={size}
+      height={size}
+      className={`${className} ${styles.productArt}`}
+    />
+  );
+}
+
 export function Charms() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [selectedCharm, setSelectedCharm] = useState(0);
+  const [collections, setCollections] = useState<HomeCharmCollections>({});
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const videoRef = useRef<HTMLVideoElement>(null);
   const campaign = campaigns[activeIndex];
-  const featured = campaign.charms[selectedCharm];
+  const charms = collections[campaign.id] ?? campaign.charms;
+  const activeCharm = selectedCharm < charms.length ? selectedCharm : 0;
+  const featured = charms[activeCharm];
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/woo/charm-collections", { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const data = await response.json() as { collections: HomeCharmCollections };
+        if (!controller.signal.aborted) {
+          setSelectedCharm(0);
+          setCollections(data.collections);
+        }
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -349,31 +390,27 @@ export function Charms() {
                     <h3>{campaign.title}</h3>
                     <p>{campaign.description}</p>
                   </div>
-                  <div className={styles.content}>
+                  {featured ? <div className={styles.content}>
                     <div
                       className={styles.charmsGrid}
                       role="group"
                       aria-label={`پیش‌نمایش چارم‌های ${campaign.name}`}
                     >
-                      {campaign.charms.map((charm, charmIndex) => (
+                      {charms.map((charm, charmIndex) => (
                         <button
-                          key={`${campaign.id}-${charm.name}`}
+                          key={"id" in charm ? charm.id : charm.name}
                           type="button"
-                          aria-pressed={selectedCharm === charmIndex}
+                          aria-pressed={activeCharm === charmIndex}
                           aria-label={`پیش‌نمایش ${charm.name}`}
                           onClick={() => setSelectedCharm(charmIndex)}
                           className={styles.charmCard}
                         >
                           <div className={styles.charmImage}>
-                            <CharmArt
-                              motif={charm.motif}
-                              color={charm.color}
-                              className={styles.smallArt}
-                            />
+                            <CharmImage charm={charm} />
                             <span className={styles.selectionIcon}>
                               <Icon
                                 name={
-                                  selectedCharm === charmIndex
+                                  activeCharm === charmIndex
                                     ? "check"
                                     : "plus"
                                 }
@@ -387,11 +424,7 @@ export function Charms() {
                     </div>
                     <div className={styles.featured} aria-hidden="true">
                       <div className={styles.featuredHalo}>
-                        <CharmArt
-                          motif={featured.motif}
-                          color={featured.color}
-                          className={styles.largeArt}
-                        />
+                        <CharmImage charm={featured} featured />
                       </div>
                       <span className={styles.featuredName}>
                         {featured.name}
@@ -400,9 +433,17 @@ export function Charms() {
                         a little piece of you
                       </span>
                     </div>
-                  </div>
+                  </div> : null}
                   <div className={styles.panelFooter}>
-                    <p role="status">پیش‌نمایش طرح: {featured.name}</p>
+                    <p role="status">{featured ? `پیش‌نمایش طرح: ${featured.name}` : "فعلاً چارمی برای این کالکشن انتخاب نشده."}</p>
+                    {featured && "id" in featured && (
+                      <Link
+                        href={`/shop/${encodeURIComponent(featured.slug)}`}
+                        className={styles.designLink}
+                      >
+                        مشاهدهٔ محصول <Icon name="arrow" size={16} />
+                      </Link>
+                    )}
                     <Link
                       href="/custom-design#builder"
                       className={styles.designLink}

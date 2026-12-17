@@ -55,7 +55,14 @@ export function CharmPalette({
 
   const filtered = useMemo(() => {
     const terms = normalize(search).split(" ").filter(Boolean);
-    const result = charms.filter((charm) => {
+    const grouped = new Map<string, CharmData[]>();
+    for (const charm of charms) {
+      const key = charm.colorChoice ? `colors-${charm.colorChoice.parentId}` : charm.id;
+      const group = grouped.get(key);
+      if (group) group.push(charm);
+      else grouped.set(key, [charm]);
+    }
+    const result = [...grouped].filter(([, [charm, ...colors]]) => {
       if (category !== "همه" && (charm.category ?? "سایر") !== category) {
         return false;
       }
@@ -66,6 +73,7 @@ export function CharmPalette({
           charm.id.replaceAll("-", " "),
           charm.category,
           ...(charm.keywords ?? []),
+          ...colors.flatMap((variant) => [variant.name, variant.id.replaceAll("-", " ")]),
         ]
           .filter(Boolean)
           .join(" "),
@@ -75,11 +83,12 @@ export function CharmPalette({
     });
 
     if (sort !== "default") {
-      result.sort((a, b) =>
-        sort === "asc"
-          ? a.name.localeCompare(b.name, "fa", { numeric: true })
-          : b.name.localeCompare(a.name, "fa", { numeric: true }),
-      );
+      result.sort(([, [a]], [, [b]]) => {
+        const comparison = (a.colorChoice?.name ?? a.name).localeCompare(
+          b.colorChoice?.name ?? b.name, "fa", { numeric: true },
+        );
+        return sort === "asc" ? comparison : -comparison;
+      });
     }
 
     return result;
@@ -223,13 +232,13 @@ export function CharmPalette({
           </p>
         )}
         <div className={styles.charmGrid} data-charm-grid>
-          {visible.map((charm) => (
+          {visible.map(([key, choices]) => (
             <PaletteCharm
               singleCharm={singleCharm}
-              key={charm.id}
-              charm={charm}
-              selected={selectedCharmId === charm.id}
-              count={counts[charm.id] ?? 0}
+              key={key}
+              choices={choices}
+              selectedCharmId={selectedCharmId}
+              counts={counts}
               onSelect={onSelect}
               onAdd={onAdd}
             />

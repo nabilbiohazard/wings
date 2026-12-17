@@ -14,7 +14,7 @@ export type DesignProduct = Pick<
   | "isInStock"
   | "hasOptions"
   | "charmLayout"
-> & { productImage?: string; middleCharmOnly?: boolean };
+> & { productImage?: string; acceptsMiddleCharms?: boolean };
 
 export function isCustomizable(
   product: Pick<Product, "name" | "category" | "categories">,
@@ -26,12 +26,12 @@ export function isCustomizable(
   return /گردنبند|دستبند|گوشواره|necklace|bracelet|earring/i.test(text);
 }
 
-export function toDesignProduct(product: Product, middleCharmOnly = false): DesignProduct {
+export function toDesignProduct(product: Product, acceptsMiddleCharms = false): DesignProduct {
   const rules = designRules(product);
   const layout = product.charmLayout;
   return {
     id: product.id,
-    middleCharmOnly,
+    acceptsMiddleCharms,
     charmLayout:
       rules.kind === "necklace" && layout?.maxCharms === 1
         ? { ...layout, maxCharms: layout.slots.length }

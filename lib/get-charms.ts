@@ -5,6 +5,7 @@ import { charmCategoryIds, isCharmProduct } from "./charm-products";
 import type { CharmCategory } from "./charm-products";
 import { parseCharmArtwork } from "./charm-artwork";
 import { toToman } from "./commerce-types";
+import { twoColorOptions } from "./product-variations";
 import type { CharmData } from "@/components/custom-design/Charm";
 
 type WooVariation = {
@@ -15,7 +16,7 @@ type WooVariation = {
   purchasable?: boolean;
   image?: { src?: string };
   wings_charm_artwork?: unknown;
-  attributes: { name: string; option: string }[];
+  attributes: { name: string; slug?: string; option: string }[];
 };
 async function pages<T>(
   path: string,
@@ -47,21 +48,22 @@ export async function getCharms(): Promise<CharmData[]> {
           ? ""
           : product.image;
       if (product.hasOptions) {
-        const variations = await pages<WooVariation>(
+        const variations = (await pages<WooVariation>(
           `products/${product.id}/variations`,
-        );
-        for (const variation of variations.filter(
-          (item) => item.status === "publish",
-        )) {
+        )).filter((item) => item.status === "publish");
+        const colors = twoColorOptions(variations);
+        for (const [index, variation] of variations.entries()) {
           const artwork = parseCharmArtwork(variation.wings_charm_artwork);
           const src = artwork?.image || variation.image?.src || image;
+          const color = colors?.[index];
           result.push({
             id: `woo-${variation.id}`,
             product_id: variation.id,
             middleCharm,
             name: `${product.name} · ${variation.attributes.map((item) => `${item.name}: ${item.option || "انتخاب نشده"}`).join("، ")}`,
+            colorChoice: color ? { parentId: product.id, name: product.name, color } : undefined,
             image: src,
-            price: toToman(variation.price, currency),
+            price: variation.price === "" ? undefined : toToman(variation.price, currency),
             category: "چارم‌ها",
             attachment: artwork?.attachment ?? { x: 50, y: 30 },
             available:

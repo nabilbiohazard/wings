@@ -59,7 +59,7 @@ final class Wings_Designs {
             foreach (array($term->name, $term->slug) as $value) {
                 $label = str_replace(array('ي', 'ك'), array('ی', 'ک'), rawurldecode($value));
                 $label = preg_replace('/[\s\x{200C}\x{200D}_-]/u', '', $label);
-                if ($label && preg_match('/^(?:چارم(?:های?)?میانی(?:میخورند?)?|middlecharms?)$/iu', $label)) return true;
+                if ($label && preg_match('/^(?:چارم(?:های?)?میانی(?:میخورند?)?|(?:middle|middel)charms?)$/iu', $label)) return true;
             }
         }
         return false;
@@ -121,7 +121,7 @@ final class Wings_Designs {
             ? count($layout['slots']) : $layout['maxCharms'];
         if (count($placed) > $max_charms) self::fail('The charm limit for this product has changed. Reopen the design.', 409);
         $used_slots = array();
-        $middle_charm_only = self::has_middle_charm_tag($base);
+        $accepts_middle_charms = self::has_middle_charm_tag($base);
         $known = array_column(self::catalogue(), null, 'id');
         $charms = array(); $components = array(); $instances = array(); $currency = get_woocommerce_currency();
         foreach ($placed as $item) {
@@ -144,7 +144,7 @@ final class Wings_Designs {
                 ? 0
                 : ($slot['rotation'] ?? rad2deg(atan2($slot['y'] - 300, $slot['x'] - 300)) - 90);
             $instances[$instance] = true; $product = self::linked($id); $pid = $product->get_id();
-            if ($middle_charm_only && !self::has_middle_charm_tag($product)) {
+            if (!$accepts_middle_charms && self::has_middle_charm_tag($product)) {
                 self::fail('یکی از چارم‌های طرح با محصول انتخابی سازگار نیست. طرح را دوباره باز و ویرایش کنید.', 409);
             }
             $definition = isset($known[$id]) ? $known[$id] : self::entry($product);

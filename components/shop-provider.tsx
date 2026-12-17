@@ -346,7 +346,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           <ProductPurchase
             key={selected.id}
             product={selected}
-            renderLayout={(controls, previewImage) => (
+            renderLayout={({ controls, previewImage, price }) => (
           <div className="grid gap-8 lg:grid-cols-2">
             <div className="relative aspect-square overflow-hidden rounded-3xl">
               <Image
@@ -367,7 +367,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
               <p className="mt-5 leading-8">{selected.description}</p>
 
               <p className="mt-5 text-xl font-medium">
-                {persianNumber(selected.price)} <small>تومان</small>
+                {selected.hasOptions ? price : <>{persianNumber(selected.price)} <small>تومان</small></>}
               </p>
 
               <div className="mt-6">

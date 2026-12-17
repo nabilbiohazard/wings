@@ -1,6 +1,6 @@
 # Visual charm placement editor
 
-Install `wings-commerce-1.4.4.zip` using WordPress → Plugins → Add New → Upload Plugin. Replace the installed Wings Commerce version when prompted. This keeps existing settings and products.
+Install `wings-commerce-1.4.5.zip` using WordPress → Plugins → Add New → Upload Plugin. Replace the installed Wings Commerce version when prompted. This keeps existing settings and products.
 
 Go to Products → edit a bracelet or necklace → **Wings — Charm placement editor**.
 

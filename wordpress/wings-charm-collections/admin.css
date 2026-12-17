@@ -1,0 +1,54 @@
+.wings-collections {
+  max-width: 860px;
+}
+
+.wings-collections .nav-tab-wrapper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wings-collections .nav-tab {
+  margin-inline: 0;
+}
+
+.wings-collections-fields {
+  display: grid;
+  gap: 8px;
+  max-width: 620px;
+  margin-block: 20px;
+}
+
+.wings-collections-picker,
+.wings-collections-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wings-collections-picker select {
+  flex: 1 1 230px;
+  max-width: 100%;
+}
+
+.wings-collections-list {
+  margin: 0;
+}
+
+.wings-collections-list li {
+  min-height: 45px;
+  padding: 6px 10px;
+  border: 1px solid #dcdcde;
+  background: #fff;
+}
+
+.wings-collections-list span {
+  flex: 1 1 150px;
+}
+
+.wings-collections-list img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}

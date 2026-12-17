@@ -1282,12 +1282,12 @@
 
 .charmCard h3 {
   margin: 3px 0;
-  font-size: 11px;
-  line-height: 1.6;
-  font-weight: 500;
+  color: #37252d;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  font-weight: 600;
   text-align: center;
-  min-height: 0;
-  height: 32px;
+  min-height: 3em;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1298,8 +1298,10 @@
 .charmPrice {
   margin: auto 0 0;
   text-align: center;
-  color: var(--muted);
-  font-size: 10px;
+  color: #654553;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.55;
 }
 
 .countBadge {
@@ -1349,6 +1351,64 @@
 
 .addButton:hover {
   background: #7e5265;
+}
+
+.colorActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid #e6d9df;
+  border-radius: 11px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.charmItem .colorActions button {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 4px 2px;
+  background: #f4e9ef;
+  color: #713e53;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-align: center;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.colorActions button + button {
+  border-inline-start: 1px solid #e6d9df;
+}
+
+.colorActions button[data-tone="gold"] {
+  background: #f7e9c7;
+  color: #624719;
+}
+
+.colorActions button[data-tone="silver"] {
+  background: #ebeef1;
+  color: #49515b;
+}
+
+.colorActions button:not(:disabled):hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.colorActions button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+
+.colorActions button:disabled {
+  opacity: 0.55;
+}
+
+.colorActions small {
+  font-size: 0.75rem;
 }
 
 .choosePositionButton {
@@ -1463,7 +1523,7 @@
   border-radius: 24px;
   background: transparent;
   color: var(--ink);
-  font-size: 11px;
+  font-size: 0.8125rem;
 }
 
 .selectedList button span {
@@ -1973,13 +2033,9 @@
     aspect-ratio: 1.25;
   }
   .workspaceOpen .charmCard h3 {
-    height: auto;
-    min-height: 32px;
-    font-size: 10px;
     margin: 4px 0;
   }
   .workspaceOpen .charmPrice {
-    font-size: 9px;
     padding-block: 3px;
   }
   .workspaceOpen .cardActions {
@@ -2733,11 +2789,6 @@
   }
   .studio .workspaceOpen .charmImage {
     aspect-ratio: 1.5;
-  }
-  .studio .workspaceOpen .charmCard h3 {
-    min-height: 28px;
-    height: 28px;
-    font-size: 10px;
   }
   .studio .workspaceOpen .addButton {
     min-height: 40px;

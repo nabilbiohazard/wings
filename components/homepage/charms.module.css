@@ -326,6 +326,12 @@
   filter: drop-shadow(0 18px 9px rgb(34 24 10 / 20%));
   transform: rotate(-10deg);
 }
+.productArt {
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+  transform: none;
+}
 .featuredName {
   margin-top: 14px;
   font-size: 14px;

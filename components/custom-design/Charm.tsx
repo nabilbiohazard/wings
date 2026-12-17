@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Image from "next/image";
 import { useDraggable } from "@dnd-kit/core";
 import { Plus } from "lucide-react";
@@ -17,25 +18,78 @@ export interface CharmData {
   product_id?: number;
   available?: boolean;
   middleCharm?: boolean;
+  colorChoice?: { parentId: number; name: string; color: string };
 }
 
 interface PaletteCharmProps {
   singleCharm?: boolean;
-  charm: CharmData;
-  selected: boolean;
-  count?: number;
+  choices: CharmData[];
+  selectedCharmId?: string;
+  counts: Record<string, number>;
   onSelect: (charm: CharmData) => void;
   onAdd: (charm: CharmData) => void;
 }
 
-export function PaletteCharm({
+function ColorAddButton({
   charm,
-  selected,
-  count = 0,
+  color,
+  showPrice,
+  onAdd,
+}: {
+  charm: CharmData;
+  color: string;
+  showPrice: boolean;
+  onAdd: () => void;
+}) {
+  const { attributes, listeners, setNodeRef } = useDraggable({
+    id: `palette-color-${charm.id}`,
+    data: { type: "palette" as const, charm },
+    disabled: charm.available === false,
+  });
+  const tone = /طلایی|gold/i.test(color)
+    ? "gold"
+    : /نقره|silver/i.test(color)
+      ? "silver"
+      : undefined;
+
+  return (
+    <button
+      type="button"
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      data-tone={tone}
+      disabled={charm.available === false}
+      onClick={onAdd}
+    >
+      <span className="sr-only">افزودن {charm.colorChoice?.name} </span>
+      <span>{color}</span>
+      {showPrice && charm.price !== undefined && (
+        <small>{persianNumber(charm.price)} تومان</small>
+      )}
+    </button>
+  );
+}
+
+export function PaletteCharm({
+  choices,
+  selectedCharmId,
+  counts,
   onSelect,
   onAdd,
   singleCharm = false,
 }: PaletteCharmProps) {
+  const [previewId, setPreviewId] = useState<string>();
+  const charm =
+    choices.find((item) => item.id === selectedCharmId) ??
+    choices.find((item) => item.id === previewId) ??
+    choices.find((item) => item.available !== false) ??
+    choices[0];
+  const hasColors = choices.length === 2 && choices.every((item) => item.colorChoice);
+  const name = hasColors ? (charm.colorChoice?.name ?? charm.name) : charm.name;
+  const showColorPrices = hasColors && choices.some((item) => item.price !== charm.price);
+  const count = choices.reduce((total, item) => total + (counts[item.id] ?? 0), 0);
+  const selected = selectedCharmId === charm.id;
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `palette-${charm.id}`,
     data: { type: "palette" as const, charm },
@@ -87,34 +141,51 @@ export function PaletteCharm({
           </div>
         </button>
 
-        <h3 title={charm.name}>{charm.name}</h3>
+        <h3 title={name}>{name}</h3>
 
-        {charm.price !== undefined && (
+        {!showColorPrices && charm.price !== undefined && (
           <p className={styles.charmPrice}>
             {persianNumber(charm.price)} تومان
           </p>
         )}
       </div>
-      <div className={styles.cardActions}>
-        <button
-          type="button"
-          className={styles.addButton}
-          disabled={charm.available === false}
-          onClick={() => onAdd(charm)}
-          aria-label={`افزودن ${charm.name}`}
-        >
-          <Plus size={15} />
-          <span>
-            {charm.available === false
-              ? "غیرقابل سفارش"
-              : singleCharm
-                ? count
-                  ? "انتخاب فعلی"
-                  : "انتخاب چارم"
-                : "افزودن"}
-          </span>
-        </button>
-      </div>
+      {hasColors ? (
+        <div className={styles.colorActions} role="group" aria-label={`افزودن ${name} بر اساس رنگ`}>
+          {choices.map((item) => (
+            <ColorAddButton
+              key={item.id}
+              charm={item}
+              color={item.colorChoice?.color ?? item.name}
+              showPrice={showColorPrices}
+              onAdd={() => {
+                setPreviewId(item.id);
+                onAdd(item);
+              }}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className={styles.cardActions}>
+          <button
+            type="button"
+            className={styles.addButton}
+            disabled={charm.available === false}
+            onClick={() => onAdd(charm)}
+            aria-label={`افزودن ${charm.name}`}
+          >
+            <Plus size={15} />
+            <span>
+              {charm.available === false
+                ? "غیرقابل سفارش"
+                : singleCharm
+                  ? count
+                    ? "انتخاب فعلی"
+                    : "انتخاب چارم"
+                  : "افزودن"}
+            </span>
+          </button>
+        </div>
+      )}
     </article>
   );
 }

@@ -261,5 +261,25 @@ export function money(value: string | number, currency = "IRR") {
   const unit = ["IRR", "IRT", "TOMAN"].includes(currency) ? "تومان" : currency;
   return `${new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 }).format(toToman(value, currency))} ${unit}`;
 }
+
+export function variationPriceRange(variations: Variation[]) {
+  const priced = variations.filter(({ price }) =>
+    typeof price === "string" && price.trim() !== "" && Number.isFinite(Number(price)) && Number(price) >= 0,
+  );
+  const available = priced.filter(({ in_stock, purchasable }) => in_stock && purchasable);
+  const prices = available.length ? available : priced;
+  if (!prices.length) return;
+
+  let lowest = prices[0];
+  let highest = prices[0];
+  for (const variation of prices.slice(1)) {
+    const price = toToman(variation.price, variation.currency);
+    if (price < toToman(lowest.price, lowest.currency)) lowest = variation;
+    if (price > toToman(highest.price, highest.currency)) highest = variation;
+  }
+  const min = money(lowest.price, lowest.currency);
+  const max = money(highest.price, highest.currency);
+  return min === max ? min : `${min} تا ${max}`;
+}
 import type { SavedDesign } from "./saved-designs";
 export type DesignSnapshot = SavedDesign & { version: 1 };

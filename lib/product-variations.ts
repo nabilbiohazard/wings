@@ -1,5 +1,23 @@
 import type { Variation, VariationAttribute } from "./commerce-types";
 
+export function twoColorOptions(
+  variations: { attributes: { name: string; slug?: string; option: string }[] }[],
+): [string, string] | undefined {
+  if (variations.length !== 2) return;
+
+  const [first, second] = variations.map(({ attributes }) => {
+    if (attributes.length !== 1) return;
+    const { name, slug, option } = attributes[0];
+    const color = [name, slug].some((value) =>
+      value && /^(?:attribute_)?(?:pa_)?(?:colou?rs?|رنگ)(?:$|[\s\u200c_-])/i.test(value.trim()),
+    );
+    return color ? option?.trim() : undefined;
+  });
+  if (first && second && first.normalize("NFKC").toLowerCase() !== second.normalize("NFKC").toLowerCase()) {
+    return [first, second];
+  }
+}
+
 export function isImageAttribute({ key, name }: VariationAttribute) {
   const slug = key.replace(/^attribute_(?:pa_)?/, "");
   return (

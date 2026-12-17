@@ -21,7 +21,7 @@ export function hasMiddleCharmTag(tags: ProductTag[] = []) {
       const label = value
         .replace(/[يك]/g, (letter) => (letter === "ي" ? "ی" : "ک"))
         .replace(/[\s\u200c\u200d_-]/g, "");
-      return /^(?:چارم(?:های?)?میانی(?:میخورند?)?|middlecharms?)$/i.test(label);
+      return /^(?:چارم(?:های?)?میانی(?:میخورند?)?|(?:middle|middel)charms?)$/i.test(label);
     }),
   );
 }

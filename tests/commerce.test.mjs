@@ -16,12 +16,14 @@ import {
   cartKey,
   validCart,
   money,
+  variationPriceRange,
   cartPayload,
 } from "../lib/commerce-types.ts";
 import {
   findVariationImage,
   isImageAttribute,
   matchesVariation,
+  twoColorOptions,
 } from "../lib/product-variations.ts";
 
 test("middle charm compatibility recognizes the internal WooCommerce tag", () => {
@@ -29,8 +31,22 @@ test("middle charm compatibility recognizes the internal WooCommerce tag", () =>
   assert.equal(hasMiddleCharmTag([{ name: "چارم های میانی میخورن" }]), true);
   assert.equal(hasMiddleCharmTag([{ slug: encodeURIComponent("چارم-های-ميانی") }]), true);
   assert.equal(hasMiddleCharmTag([{ slug: "middle-charms" }]), true);
+  assert.equal(hasMiddleCharmTag([{ slug: "middel-charm" }]), true);
   assert.equal(hasMiddleCharmTag([{ name: "چارم‌ها" }, { slug: "not-middle-charms" }]), false);
   assert.equal(hasMiddleCharmTag(), false);
+});
+
+test("only two distinct color-only variations share a studio card", () => {
+  const gold = { attributes: [{ name: "رنگ", option: "طلایی" }] };
+  const silver = { attributes: [{ name: "Color", option: "نقره‌ای" }] };
+  const large = { name: "اندازه", option: "بزرگ" };
+  assert.deepEqual(twoColorOptions([gold, silver]), ["طلایی", "نقره‌ای"]);
+  assert.deepEqual(twoColorOptions([gold, { attributes: [{ name: "Finish", slug: "pa_colour", option: "Silver" }] }]), ["طلایی", "Silver"]);
+  assert.equal(twoColorOptions([gold, { attributes: [large] }]), undefined);
+  assert.equal(twoColorOptions([gold, { attributes: [...silver.attributes, large] }]), undefined);
+  assert.equal(twoColorOptions([gold, silver, gold]), undefined);
+  assert.equal(twoColorOptions([gold, gold]), undefined);
+  assert.equal(twoColorOptions([gold, { attributes: [{ name: "Color", option: "" }] }]), undefined);
 });
 
 test("shop collection filters match WooCommerce slugs and category names", () => {
@@ -161,6 +177,18 @@ test("stored cart rejects corrupt quantities, prices, and product IDs", () => {
 test("WooCommerce decimal amounts convert rial exactly once", () => {
   assert.equal(money("250000", "IRR"), money("25000", "IRT"));
   assert.match(money("125.50", "USD"), /USD$/);
+});
+
+test("variable product price collapses equal prices and prefers in-stock models", () => {
+  const gold = { price: "250000", currency: "IRR", in_stock: true, purchasable: true };
+  const silver = { ...gold, price: "300000" };
+  const soldOut = { ...gold, price: "150000", in_stock: false };
+  const unpriced = { ...gold, price: "" };
+  assert.equal(variationPriceRange([gold, gold, soldOut, unpriced]), money(250000));
+  assert.equal(variationPriceRange([silver, gold]), `${money(250000)} تا ${money(300000)}`);
+  assert.equal(variationPriceRange([soldOut, unpriced]), money(150000));
+  assert.equal(variationPriceRange([unpriced, { ...gold, price: "NaN" }]), undefined);
+  assert.equal(variationPriceRange([{ ...gold, price: "0" }]), money(0));
 });
 
 test("WordPress plugin parses with the declared PHP 7.4 minimum", () => {

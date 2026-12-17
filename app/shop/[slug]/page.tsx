@@ -187,6 +187,7 @@ export default async function ProductPage({
 
               {/* PRICE */}
 
+              {!product.hasOptions && (
               <div className="mt-8 border-y border-black/[0.08] py-7">
                 <div className="flex flex-wrap items-end justify-between gap-5">
                   <div>
@@ -217,7 +218,6 @@ export default async function ProductPage({
                       </>
                     ) : (
                       <span className="text-2xl font-semibold text-black">
-                        {product.hasOptions && <small className="ml-1.5 text-xs font-normal text-black/40">از</small>}
                         {persianNumber(product.price)}
 
                         <small className="mr-1.5 text-xs font-normal text-black/40">
@@ -234,12 +234,11 @@ export default async function ProductPage({
                   )}
                 </div>
               </div>
+              )}
 
-              {/* =========================
-                  ATTRIBUTES
-              ========================= */}
-
-              {attributes.length > 0 && (
+          </>
+        } specifications={
+              attributes.length > 0 && (
                 <div className="mt-8">
                   <p className="text-xs font-medium text-black">مشخصات محصول</p>
 
@@ -283,9 +282,7 @@ export default async function ProductPage({
                     ))}
                   </div>
                 </div>
-              )}
-
-          </>
+              )
         }>
               <div>
                 {isCustomizable(product) && (

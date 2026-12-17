@@ -650,8 +650,9 @@
   font-size: 8px;
 }
 .charmDetails strong {
-  font-size: 10px;
-  font-weight: 500;
+  color: #37252d;
+  font-size: 0.8125rem;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .charmCards button {
@@ -1054,13 +1055,6 @@
   .collection [data-charm-image] {
     height: 65px;
   }
-  .collection article h3 {
-    height: 28px;
-    font-size: 9px;
-  }
-  .collection article p {
-    font-size: 9px;
-  }
   .collection article button[class*="addButton"] {
     min-height: 36px;
     padding: 6px;
@@ -1255,12 +1249,7 @@
     height: 42px;
   }
   .collection article h3 {
-    height: 16px;
-    font-size: 8px;
     margin-block: 2px;
-  }
-  .collection article p {
-    font-size: 8px;
   }
   .collection article {
     gap: 4px;

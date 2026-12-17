@@ -5,7 +5,7 @@ import { Minus, Plus } from "lucide-react";
 import Image from "next/image";
 import styles from "./product-purchase.module.css";
 import { commerce } from "@/lib/commerce-client";
-import { money, cartPayload, toToman } from "@/lib/commerce-types";
+import { money, cartPayload, toToman, variationPriceRange } from "@/lib/commerce-types";
 import type { VariationAttribute, VariationCatalogue } from "@/lib/commerce-types";
 import { findVariationImage, isImageAttribute, matchesVariation } from "@/lib/product-variations";
 import type { Product } from "@/lib/types";
@@ -38,11 +38,12 @@ export function ProductPurchase({
   beforeAdd?: ReactNode;
   stacked?: boolean;
   imageOptions?: boolean;
-  renderLayout?: (
-    controls: ReactNode,
-    previewImage: string | undefined,
-    imageSelectionKey: string,
-  ) => ReactNode;
+  renderLayout?: (layout: {
+    controls: ReactNode;
+    previewImage?: string;
+    imageSelectionKey: string;
+    price: ReactNode;
+  }) => ReactNode;
 }) {
   const { addItem, loading } = useCommerce();
   const { openPanel } = useShop();
@@ -84,6 +85,21 @@ export function ProductPurchase({
   const previewImage = renderLayout
     ? findVariationImage(variations, imageAttributes, selected)
     : undefined;
+  const priceText = allSelected
+    ? variationPriceRange(variation ? [variation] : [])
+    : variationPriceRange(
+        variations.filter((item) => matchesVariation(item, attributeOptions, selected)),
+      );
+  const priceDisplay = product.hasOptions && (
+    <span aria-live="polite">
+      {priceText ??
+        (!catalogue && product.price > 0
+          ? `از ${money(product.price, "IRT")}`
+          : fetching
+            ? "در حال دریافت قیمت…"
+            : "قیمت در دسترس نیست")}
+    </span>
+  );
 
   function chooseAttribute(
     current: Record<string, string>,
@@ -109,6 +125,9 @@ export function ProductPurchase({
     (!product.hasOptions || (variation?.in_stock && variation.purchasable));
   const controls = (
     <div className="space-y-4">
+      {!renderLayout && priceDisplay && (
+        <p className="text-sm">{design && "قیمت بیس "}{priceDisplay}</p>
+      )}
       {product.hasOptions && fetching && (
         <p role="status" className="text-sm">
           در حال دریافت مدل‌ها…
@@ -165,11 +184,8 @@ export function ProductPurchase({
           ),
         )}
       <div aria-live="polite" className="empty:hidden">
-        {variation && (
+        {variation && (variation.weight || !variation.in_stock || !variation.purchasable) && (
           <div className="space-y-1 text-sm">
-            {variation.price !== "" && (
-              <p>قیمت مدل انتخاب‌شده {money(variation.price, variation.currency)}</p>
-            )}
             {variation.weight && <p>وزن مدل {variation.weight}</p>}
             {!variation.in_stock && <p className="text-[#9b5870]">این مدل ناموجود است.</p>}
             {variation.in_stock && !variation.purchasable && (
@@ -284,5 +300,5 @@ export function ProductPurchase({
   const imageSelectionKey = JSON.stringify(
     imageAttributes.map(({ key }) => selected[key] || ""),
   );
-  return renderLayout(controls, previewImage, imageSelectionKey);
+  return renderLayout({ controls, previewImage, imageSelectionKey, price: priceDisplay });
 }

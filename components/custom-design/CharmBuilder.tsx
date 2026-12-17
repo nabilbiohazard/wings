@@ -114,8 +114,9 @@ export function CharmBuilder({
   const currentCharms = new Map(
     paletteCharms.map((charm) => [charm.id, charm]),
   );
-  const compatibleCharms = selectedProduct?.middleCharmOnly
-    ? paletteCharms.filter((charm) => charm.middleCharm)
+  const excludesMiddleCharms = Boolean(selectedProduct && !selectedProduct.acceptsMiddleCharms);
+  const compatibleCharms = excludesMiddleCharms
+    ? paletteCharms.filter((charm) => !charm.middleCharm)
     : paletteCharms;
   const [step, setStep] = useState<StudioStep>(initialCharms.length ? 3 : 1);
   const [saveConfirmationOpen, setSaveConfirmationOpen] = useState(false);
@@ -126,12 +127,14 @@ export function CharmBuilder({
     return current?.image ? { ...item, charm: current } : item;
   });
   const compatibilityError =
-    selectedProduct?.middleCharmOnly && !charmsLoading && !charmsError &&
-    placedCharms.some((item) => !currentCharms.get(item.charm.id)?.middleCharm)
+    excludesMiddleCharms && !charmsLoading && !charmsError &&
+    placedCharms.some(({ charm }) =>
+      (currentCharms.get(charm.id) ?? charm).middleCharm,
+    )
       ? "بعضی از چارم‌های این طرح با محصول انتخابی سازگار نیستند. برای ذخیرهٔ طرح آن‌ها را حذف کن."
       : "";
   const saveBlocked = Boolean(
-    selectedProduct?.middleCharmOnly && (charmsLoading || charmsError || compatibilityError),
+    excludesMiddleCharms && (charmsLoading || charmsError || compatibilityError),
   );
   const savedDesigns = useSavedDesigns();
   const { openPanel } = useShop();
@@ -225,8 +228,8 @@ export function CharmBuilder({
     if (!selectedProduct) return false;
     if (
       action.type === "add" &&
-      selectedProduct.middleCharmOnly &&
-      !currentCharms.get(action.charm.id)?.middleCharm
+      !selectedProduct.acceptsMiddleCharms &&
+      action.charm.middleCharm
     ) {
       setMessage("این چارم با محصول انتخابی سازگار نیست.");
       return false;

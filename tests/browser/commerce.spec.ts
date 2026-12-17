@@ -454,9 +454,13 @@ test("variable product selections and quantity reach the saved cart", async ({
     .getByRole("searchbox", { name: "جستجوی محصولات", exact: true })
     .fill(variable.name);
   await page.getByRole("button", { name: variable.name, exact: true }).click();
+  const productDialog = page.getByRole("dialog");
+  await expect(productDialog.getByText("۲۵٬۰۰۰ تومان تا ۳۰٬۰۰۰ تومان", { exact: true })).toBeVisible();
+  await expect(productDialog.getByRole("button", { name: "افزودن به سبد خرید", exact: true })).toBeDisabled();
   await page
     .getByRole("combobox", { name: "رنگ", exact: true })
     .selectOption("blue");
+  await expect(productDialog.getByText("۳۰٬۰۰۰ تومان", { exact: true })).toBeVisible();
   await expect(page.getByRole("img", { name: variable.name, exact: true }))
     .toHaveAttribute("src", /collection-necklaces\.webp/);
   await expect(page.getByText("وزن مدل ۵ گرم", { exact: true })).toBeVisible();
