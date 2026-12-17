@@ -3,8 +3,25 @@ import { mapWooProduct, type WooProduct } from "./woo-mapper";
 import type { Product } from "./types";
 import { hasMiddleCharmTag } from "./charm-products";
 
-export async function getProducts(): Promise<Product[]> {
-  return (await getProductCatalogue()).products;
+const SHOP_PRODUCTS_TTL_MS = 30_000;
+let cachedShopProducts: { products: Product[]; expiresAt: number } | undefined;
+let pendingShopProducts: Promise<Product[]> | undefined;
+
+export function getProducts(): Promise<Product[]> {
+  if (cachedShopProducts && performance.now() < cachedShopProducts.expiresAt) {
+    return Promise.resolve(cachedShopProducts.products);
+  }
+
+  pendingShopProducts ??= getProductCatalogue()
+    .then(({ products }) => {
+      cachedShopProducts = { products, expiresAt: performance.now() + SHOP_PRODUCTS_TTL_MS };
+      return products;
+    })
+    .finally(() => {
+      pendingShopProducts = undefined;
+    });
+
+  return pendingShopProducts;
 }
 
 export async function getProductCatalogue() {
