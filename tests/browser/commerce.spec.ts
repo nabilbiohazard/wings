@@ -1,53 +1,14 @@
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-test("rejected quote is replaced instead of retrying the stale order request", async ({
+test("an empty guest checkout shows a link back to the shop", async ({
   page,
 }) => {
-  await mockStore(page);
-  let quotes = 0;
-  const requests: { quote_id: string; idempotency_key: string }[] = [];
-  await page.route("**/api/commerce/checkout/quote", (route) =>
-    route.fulfill({
-      json: { ...quote, id: (++quotes === 1 ? "a" : "b").repeat(48) },
-    }),
-  );
-  await page.route("**/api/commerce/checkout/order", (route) => {
-    requests.push(route.request().postDataJSON());
-    return route.fulfill(
-      requests.length === 1
-        ? {
-            status: 409,
-            json: {
-              message: "تغییر در مبلغ سفارش؛ دوباره محاسبه کنید. (نسخه 1.2.3)",
-            },
-          }
-        : { json: { order } },
-    );
-  });
+  await mockStore(page, false);
   await page.goto("/checkout");
-  await page.getByRole("radio", { name: "منزل" }).check();
-  const calculate = page.getByRole("button", {
-    name: "محاسبه مبلغ و هزینه ارسال",
-  });
-  const submit = page.getByRole("button", {
-    name: "ثبت سفارش بدون پرداخت",
-    exact: true,
-  });
-  await calculate.click();
-  await submit.click();
-  await expect(page.getByText(/تغییر در مبلغ سفارش/)).toBeVisible();
-  expect(
-    await page.evaluate(() => sessionStorage.getItem("wings-pending-order")),
-  ).toBeNull();
-  await calculate.click();
-  await submit.click();
-  await expect(
-    page.getByRole("heading", { name: "سفارش #1001 ثبت شد" }),
-  ).toBeVisible();
-  expect(requests[0].quote_id).toBe("a".repeat(48));
-  expect(requests[1].quote_id).toBe("b".repeat(48));
-  expect(requests[1].idempotency_key).not.toBe(requests[0].idempotency_key);
+  await expect(page.getByText("سبد خرید شما خالی است.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "رفتن به فروشگاه" })).toHaveAttribute("href", "/shop");
+  await expect(page.getByRole("heading", { name: "پرداخت کارت‌به‌کارت" })).toHaveCount(0);
 });
 
 const customer = {
@@ -79,24 +40,6 @@ const product = {
   category: "necklaces",
   price: 25000,
   isInStock: true,
-};
-const quote = {
-  id: "a".repeat(48),
-  currency: "IRR",
-  subtotal: "250000",
-  discount: "0",
-  shipping_total: "50000",
-  tax: "0",
-  total: "300000",
-  shipping: [
-    {
-      package: 0,
-      name: "بسته ۱",
-      selected: "flat_rate:1",
-      rates: [{ id: "flat_rate:1", label: "پست", cost: "50000" }],
-    },
-  ],
-  items: [{ name: product.name, quantity: 1, total: "250000" }],
 };
 const order = {
   id: 1001,
@@ -138,8 +81,6 @@ const order = {
 async function mockStore(page: Page, loggedIn = true) {
   let authenticated = loggedIn;
   let addresses = [address];
-  let orderRequests = 0;
-  let receivedBody: Record<string, unknown> | null = null;
   await page.route("**/api/woo/products", (route) =>
     route.fulfill({ json: { success: true, products: [product] } }),
   );
@@ -185,20 +126,11 @@ async function mockStore(page: Page, loggedIn = true) {
         addresses = addresses.filter((item) => item.id !== path.split("/")[1]);
       return route.fulfill({ json: { addresses } });
     }
-    if (path === "checkout/quote") {
-      receivedBody = request.postDataJSON();
-      return route.fulfill({ json: quote });
-    }
-    if (path === "checkout/order") {
-      orderRequests++;
-      return route.fulfill({ json: { order } });
-    }
     if (path.startsWith("orders/")) return route.fulfill({ json: { order } });
     if (path === "orders")
       return route.fulfill({ json: { orders: [order], total: 1, pages: 1 } });
     return route.fulfill({ status: 404, json: { message: "یافت نشد" } });
   });
-  return { requests: () => orderRequests, body: () => receivedBody };
 }
 
 test("SMS login exposes real account navigation after verification", async ({
@@ -324,29 +256,11 @@ test("address book saves a WooCommerce province code and recipient details", asy
   ).toBeVisible();
 });
 
-test("checkout calculates on server and submits exactly one unpaid order", async ({
+test("existing orders remain visible from the account", async ({
   page,
 }) => {
-  const store = await mockStore(page);
-  await page.goto("/checkout");
-  await page.getByRole("radio", { name: "منزل" }).check();
-  await page.getByRole("button", { name: "محاسبه مبلغ و هزینه ارسال" }).click();
-  await expect(page.getByText("مبلغ نهایی سفارش")).toBeVisible();
-  expect(store.body()).toMatchObject({
-    items: [{ id: 10, quantity: 1 }],
-    address_id: address.id,
-  });
-  expect(store.body()).not.toHaveProperty("total");
-  const submit = page.getByRole("button", {
-    name: "ثبت سفارش بدون پرداخت",
-    exact: true,
-  });
-  await submit.click();
-  await expect(
-    page.getByRole("heading", { name: "سفارش #1001 ثبت شد" }),
-  ).toBeVisible();
-  expect(store.requests()).toBe(1);
-  await page.getByRole("link", { name: "مشاهده و پیگیری سفارش" }).click();
+  await mockStore(page);
+  await page.goto("/account/orders/1001");
   await expect(
     page.getByText("سفارش شما در حال آماده‌سازی است."),
   ).toBeVisible();
@@ -365,37 +279,6 @@ test("foreign order errors are shown without displaying another customer's data"
   await page.goto("/account/orders/999");
   await expect(page.locator("p[role=alert]")).toContainText("سفارش پیدا نشد.");
   await expect(page.getByText("سفارش #1001", { exact: true })).toHaveCount(0);
-});
-
-test("a lost order response is recovered without submitting a second order", async ({
-  page,
-}) => {
-  await mockStore(page);
-  let created = 0;
-  await page.route("**/api/commerce/checkout/order", async (route) => {
-    created++;
-    await route.fulfill({ status: 502, json: { message: "ارتباط قطع شد" } });
-  });
-  await page.route("**/api/commerce/checkout/requests/*", (route) =>
-    route.fulfill({ json: { pending: true, order } }),
-  );
-  await page.goto("/checkout");
-  await page.getByRole("radio", { name: "منزل" }).check();
-  await page.getByRole("button", { name: "محاسبه مبلغ و هزینه ارسال" }).click();
-  await page
-    .getByRole("button", { name: "ثبت سفارش بدون پرداخت", exact: true })
-    .click();
-  await page.reload();
-  await expect(
-    page.getByRole("heading", { name: "بررسی نتیجه ثبت سفارش" }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "بررسی نتیجه سفارش", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "سفارش #1001 ثبت شد" }),
-  ).toBeVisible();
-  expect(created).toBe(1);
 });
 
 test("variable product selections and quantity reach the saved cart", async ({
@@ -491,10 +374,8 @@ test("variable product selections and quantity reach the saved cart", async ({
 test("checkout layout fits the viewport", async ({ page }) => {
   await mockStore(page);
   await page.goto("/checkout");
-  await page.getByRole("radio", { name: "منزل" }).check();
-  await page.getByRole("button", { name: "محاسبه مبلغ و هزینه ارسال" }).click();
   await expect(
-    page.getByRole("button", { name: "ثبت سفارش بدون پرداخت", exact: true }),
+    page.getByRole("link", { name: /هماهنگی در واتس‌اپ/ }),
   ).toBeVisible();
   const width = await page.evaluate(() => ({
     page: document.documentElement.scrollWidth,
@@ -525,14 +406,14 @@ test("server routes reject foreign origins, arbitrary paths, and oversized JSON"
   expect(oversized.status()).toBe(413);
 });
 
-test("a saved personal design enters cart and checkout with the original placement", async ({
+test("guest checkout shows the original design, every charm and manual payment details", async ({
   page,
 }) => {
-  await mockStore(page);
+  await mockStore(page, false);
   const saved = {
     id: "a36b2367-7875-4446-a93a-c88f386fe2e5",
     savedAt: "2026-10-14T12:00:00Z",
-    product: { ...product, category: "necklace" },
+    product: { ...product, name: "دستبند پایه", category: "bracelets" },
     charms: [
       {
         instanceId: "original-charm",
@@ -546,12 +427,24 @@ test("a saved personal design enters cart and checkout with the original placeme
           price: 10000,
         },
       },
+      {
+        instanceId: "another-charm",
+        x: 350,
+        y: 460,
+        rotation: 0,
+        charm: {
+          id: "clover",
+          name: "Clover",
+          image: "/images/charms/clover.png",
+          price: 10000,
+        },
+      },
     ],
   };
   const prepared = {
     ...saved.product,
     quantity: 1,
-    price: 35000,
+    price: 45000,
     design: { ...saved, version: 1 },
   };
   let sent: Record<string, unknown> | undefined;
@@ -564,34 +457,38 @@ test("a saved personal design enters cart and checkout with the original placeme
     sent = route.request().postDataJSON();
     return route.fulfill({ json: { item: prepared } });
   });
-  await page.goto("/account");
-  await page
-    .getByRole("button", { name: "علاقه‌مندی‌ها", exact: true })
-    .click();
-  const persisted = page.waitForRequest(
-    (request) =>
-      request.url().endsWith("/api/commerce/cart") &&
-      request.method() === "PUT" &&
-      request
-        .postDataJSON()
-        .items.some((item: { design?: unknown }) => item.design),
-  );
+  await page.goto("/wishlist");
   await page
     .getByRole("button", { name: "افزودن طرح به سبد خرید", exact: true })
     .click();
-  await persisted;
+  await expect(page.getByText("طرح شخصی · ۲ چارم")).toBeVisible();
   expect(sent).toMatchObject({
     id: 10,
-    design: { version: 1, charms: [{ x: 300.25, y: 500.75, rotation: -27.5 }] },
+    design: {
+      version: 1,
+      charms: [
+        { x: 300.25, y: 500.75, rotation: -27.5 },
+        { x: 350, y: 460, rotation: 0 },
+      ],
+    },
   });
-  await expect(page.getByText("طرح شخصی · ۱ چارم")).toBeVisible();
+  const checkoutRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/commerce/checkout/"))
+      checkoutRequests.push(request.url());
+  });
   await page
     .getByRole("link", { name: "ادامه و ثبت سفارش", exact: true })
     .click();
-  await expect(page.getByText("همین طرح · ۱ چارم")).toBeVisible();
-  const overlay = page
-    .locator("main div[aria-hidden=true] div.absolute")
-    .filter({ has: page.locator('img[src="/images/charms/clover.png"]') });
+  const summary = page.getByRole("region", { name: "خلاصه سفارش" });
+  await expect(summary.getByRole("heading", { name: `بیس ${saved.product.name}` })).toBeVisible();
+  await expect(summary.getByText("Clover", { exact: true })).toHaveCount(2);
+  await expect(summary.getByText("۴۵٬۰۰۰ تومان", { exact: true }).last()).toBeVisible();
+  await expect(page.getByText("6221061222038228", { exact: true })).toBeVisible();
+  await expect(page.getByText("سما ناصری", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /هماهنگی در واتس‌اپ 09376080574/ })).toHaveAttribute("href", "https://wa.me/989376080574");
+  expect(checkoutRequests).toEqual([]);
+  const overlay = summary.locator("div[aria-hidden=true] div.absolute").first();
   await expect(overlay).toHaveCSS("transform-origin", /.+/);
   const style = await overlay.getAttribute("style");
   expect(style).toContain("rotate(-27.5deg)");
@@ -640,10 +537,7 @@ test("an outdated bridge does not block adding a design draft or lose it on relo
         })
       : route.fulfill({ json: { items: [] } }),
   );
-  await page.goto("/account");
-  await page
-    .getByRole("button", { name: "علاقه‌مندی‌ها", exact: true })
-    .click();
+  await page.goto("/wishlist");
   await page
     .getByRole("button", { name: "افزودن طرح به سبد خرید", exact: true })
     .click();
@@ -653,4 +547,7 @@ test("an outdated bridge does not block adding a design draft or lose it on relo
   await expect(page).toHaveURL(/\/cart$/);
   await expect(page.getByText("طرح شخصی · ۱ چارم")).toBeVisible();
   await expect(page.getByText("قیمت در انتظار تأیید فروشگاه")).toBeVisible();
+  await page.getByRole("link", { name: "ادامه و ثبت سفارش" }).click();
+  await expect(page.getByText("قیمت در انتظار تأیید فروشگاه")).toBeVisible();
+  await expect(page.getByText("جمع کالاها", { exact: true })).toHaveCount(0);
 });

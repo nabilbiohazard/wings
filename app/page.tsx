@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { Suspense } from "react";
+import { BuildYourOwnLink } from "@/components/build-your-own-link";
 import { Hero } from "@/components/homepage/hero";
 import { Collections } from "@/components/homepage/collections";
 import { NewArrivals } from "@/components/homepage/new-arrivals";
@@ -73,15 +73,10 @@ export default function Home() {
                 <p className="text-sm leading-8 text-white/90 sm:text-base">
                   ساخته‌شده با دست، جان‌گرفته از عشق.
                 </p>
-                <Link
-                  href="/custom-design"
-                  className="group mt-6 inline-flex min-h-12 items-center gap-6 rounded-full bg-[#f7c9dc] py-2 pr-6 pl-2 text-sm font-medium text-[#35232c] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-                >
-                  دنیای دست‌سازها
-                  <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/50 transition-transform group-hover:-translate-x-1 motion-reduce:transform-none">
-                    ←
-                  </span>
-                </Link>
+                <BuildYourOwnLink
+                  label="دنیای دست‌سازها"
+                  className="mx-auto mt-6 w-fit"
+                />
               </div>
             </div>
           </HoverVideoSection>

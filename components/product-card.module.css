@@ -29,17 +29,17 @@
 .card[data-theme="plum"] .price {
   border-color: #e8b9c726;
 }
-.card[data-theme="plum"] .actions > a,
 .preview[data-theme="plum"] > div:last-child > p:last-child {
   background: #e8b9c712;
   border: 1px solid #e8b9c733;
   color: #f2c4d7;
 }
-.card[data-theme="plum"] .actions > a:first-child {
+.card[data-theme="plum"] .viewProduct {
   background: #f2c4d7;
+  border: 1px solid #e8b9c733;
   color: #38212e;
 }
-.card[data-theme="plum"] .actions > a:hover {
+.card[data-theme="plum"] .viewProduct:hover {
   background: #fff2f6;
   color: #38212e;
 }
@@ -78,8 +78,11 @@
 .card[data-mobile-horizontal] .actions > a {
   min-width: 0;
   margin-top: 0;
-  padding-inline: 8px;
   white-space: nowrap;
+}
+
+.card[data-mobile-horizontal] .viewProduct {
+  padding-inline: 8px;
 }
 
 .card[data-mobile-horizontal] .actions svg {

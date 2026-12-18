@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BuildYourOwnLink } from "./build-your-own-link";
 import { FooterDesignPromo } from "./footer-design-promo";
 import { Wordmark } from "./wordmark";
 
@@ -110,13 +111,10 @@ export function Footer() {
                 </div>
               </div>
 
-              <Link
+              <BuildYourOwnLink
                 href="/#build-your-own"
-                className={`group inline-flex min-h-12 w-full shrink-0 items-center justify-center gap-6 rounded-full bg-[#443039] px-7 py-3 text-sm font-medium text-[#fffaf7] transition-colors hover:bg-[#654451] md:w-auto ${focusClasses}`}
-              >
-                خودت بساز
-                <ArrowIcon className="transition-transform motion-safe:group-hover:-translate-x-1" />
-              </Link>
+                className="w-full shrink-0 md:w-auto md:min-w-44"
+              />
             </div>
           </div>
         </FooterDesignPromo>

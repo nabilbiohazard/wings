@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { Product } from "@/lib/types";
 import { persianNumber } from "@/lib/products";
+import { BuildYourOwnLink } from "./build-your-own-link";
 import { Icon } from "./icon";
 import { useShop } from "./shop-provider";
 import styles from "./product-card.module.css";
@@ -216,7 +217,7 @@ export function ProductCard({
         <Link
           href={href}
           aria-label={`مشاهده ${product.name}`}
-          className="mt-2 flex min-h-10 items-center justify-between gap-1 rounded-xl bg-[#f8eef1] px-3 py-2.5 text-[11px] font-medium text-[#79465a] transition-[background-color,color] hover:bg-[#8f425f] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9b5870] sm:px-4 sm:text-xs"
+          className={`${styles.viewProduct} mt-2 flex min-h-10 items-center justify-between gap-1 rounded-xl bg-[#f8eef1] px-3 py-2.5 text-[11px] font-medium text-[#79465a] transition-[background-color,color] hover:bg-[#8f425f] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9b5870] sm:px-4 sm:text-xs`}
         >
           <span className="truncate">
             {product.hasOptions ? "انتخاب مدل" : "مشاهده محصول"}
@@ -224,14 +225,12 @@ export function ProductCard({
           <Icon name="arrow" size={15} />
         </Link>
         {isCustomizable(product) && (
-          <Link
+          <BuildYourOwnLink
             href={customizationHref(product.id)}
             aria-label={`خودت بساز: ${product.name}`}
-            className="mt-2 flex min-h-10 items-center justify-between gap-2 rounded-xl border border-[#d8c4cc] px-3 py-2 text-[11px] font-medium text-[#79465a] transition-colors hover:border-[#95677b] hover:bg-[#f8eef1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9b5870] sm:px-4 sm:text-xs"
-          >
-            <span>خودت بساز</span>
-            <Icon name="sparkle" size={15} />
-          </Link>
+            className="mt-2"
+            size="compact"
+          />
         )}
       </div>
     </article>

@@ -9,6 +9,7 @@ import {
 } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { BuildYourOwnLink } from "../build-your-own-link";
 import { Icon } from "../icon";
 import { persianNumber } from "@/lib/products";
 import type { HomeCharmCollectionId, HomeCharmCollections, HomeCollectionCharm } from "@/lib/home-charm-collections";
@@ -444,12 +445,11 @@ export function Charms() {
                         مشاهدهٔ محصول <Icon name="arrow" size={16} />
                       </Link>
                     )}
-                    <Link
+                    <BuildYourOwnLink
                       href="/custom-design#builder"
-                      className={styles.designLink}
-                    >
-                      شروع طراحی <Icon name="arrow" size={16} />
-                    </Link>
+                      label="شروع طراحی"
+                      className="max-sm:w-full"
+                    />
                   </div>
                 </>
               )}

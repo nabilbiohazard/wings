@@ -254,7 +254,7 @@ export function ProductPurchase({
                 setError(failure.message);
                 return;
               }
-              // Keep the reversible cart draft when the bridge is unavailable. Checkout still validates on WooCommerce.
+              // Keep the draft in the cart while the shop's price is unverified.
               const snapshot = structuredClone({
                 ...design,
                 version: 1 as const,

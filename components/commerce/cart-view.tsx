@@ -47,8 +47,7 @@ export function CartView({ onClose, standalone = false }: { onClose: () => void;
             <p className="text-sm font-medium">{line.name}</p>
             {line.design_pending && (
               <p className="mt-2 text-xs leading-6 text-[#947247]">
-                طرح به سبد اضافه شد؛ قیمت و موجودی آن پیش از ثبت سفارش با
-                فروشگاه تأیید می‌شود.
+                طرح به سبد اضافه شد. قیمت و موجودی آن را در واتس‌اپ تأیید کنید.
               </p>
             )}
             {line.variation_label && (
@@ -101,7 +100,7 @@ export function CartView({ onClose, standalone = false }: { onClose: () => void;
         </strong>
       </div>
       <p className="text-xs leading-6 text-[#8b777d]">
-        مبلغ نهایی، تخفیف و هزینه ارسال در مرحله ثبت سفارش محاسبه می‌شود.
+        مبلغ نهایی و هزینهٔ ارسال در واتس‌اپ هماهنگ می‌شود.
       </p>
       {error && (
         <p className="commerce-error" role="alert">

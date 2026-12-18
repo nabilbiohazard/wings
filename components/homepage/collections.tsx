@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { BuildYourOwnContent } from "../build-your-own-link";
 import { Icon } from "../icon";
 
 const collectionCards = [
@@ -92,9 +93,10 @@ function CollectionCard({ card }: CollectionCardProps) {
 
 function CustomDesignCard() {
   return (
-    <a
+    <Link
       href="/custom-design"
-      className="group relative isolate flex h-full min-h-[430px] flex-col overflow-hidden rounded-[32px] bg-[#171310] p-6 text-white sm:min-h-[500px] sm:p-7"
+      prefetch={false}
+      className="group relative isolate flex h-full min-h-[430px] flex-col overflow-hidden rounded-[32px] bg-[#171310] p-6 text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pink-300 sm:min-h-[500px] sm:p-7"
     >
       <div className="absolute -top-16 -right-20 h-72 w-72 rounded-full bg-pink-300/25 blur-[70px] transition-transform duration-1000 group-hover:scale-125" />
       <div className="absolute -bottom-24 -left-20 h-80 w-80 rounded-full bg-[#8a5b3f]/30 blur-[80px]" />
@@ -118,24 +120,16 @@ function CustomDesignCard() {
         </div>
       </div>
 
-      <div className="relative flex items-end justify-between gap-5" dir="rtl">
-        <div className="text-right">
-          <p className="text-[10px] tracking-[2px] text-pink-200/60">
-            مخصوص خود تو
-          </p>
-          <h3 className="mt-2 text-2xl font-medium sm:text-[28px]">
-            خودت بساز
-          </h3>
-          <p className="mt-2 text-xs leading-6 text-white/55">
-            چارم‌ها را انتخاب کن و قصه‌ات را بساز
-          </p>
-        </div>
-
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-pink-300 text-black transition-transform duration-500 group-hover:-rotate-45 group-hover:scale-105">
-          <Icon name="arrow" size={16} />
-        </span>
+      <div className="relative" dir="rtl">
+        <p className="mb-2 text-[10px] tracking-[2px] text-pink-200/60">
+          مخصوص خود تو
+        </p>
+        <BuildYourOwnContent
+          labelAs="h3"
+          description="چارم‌ها را انتخاب کن و قصه‌ات را بساز"
+        />
       </div>
-    </a>
+    </Link>
   );
 }
 

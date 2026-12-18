@@ -300,7 +300,7 @@ export function StudioDesktop(props: StudioWizardProps) {
             </aside>
           </div>
         </div>
-        <section className={styles.summary} aria-label="چارم‌های انتخاب‌شده">
+        <section className={styles.summary} aria-labelledby="personal-combination">
           <div className={styles.designReceipt}>
             <div>
               <span className={styles.receiptIcon}>
@@ -350,13 +350,22 @@ export function StudioDesktop(props: StudioWizardProps) {
           </div>
           <div className={styles.summaryHeading}>
             <div>
-              <h2>ترکیب شخصی تو</h2>
-              <p>برای تغییر جای هر چارم، نام آن را انتخاب کن.</p>
+              <h2 id="personal-combination">ترکیب شخصی تو</h2>
+              {placed.length > 0 && (
+                <p>برای تغییر جای هر چارم، نام آن را انتخاب کن.</p>
+              )}
             </div>
-            {priced && <span>{persianNumber(total)} تومان</span>}
+            {product && (!placed.length || priced) && (
+              <span>{persianNumber(product.price + total)} تومان</span>
+            )}
           </div>
-          {placed.length ? (
+          {product ? (
             <ul className={styles.selectedList}>
+              <li className={styles.selectedBase}>
+                <Gem size={16} aria-hidden="true" />
+                <span>بیس</span>
+                <strong>{product.name}</strong>
+              </li>
               {placed.map((item, index) => (
                 <li key={item.instanceId}>
                   <button
@@ -379,9 +388,7 @@ export function StudioDesktop(props: StudioWizardProps) {
             </ul>
           ) : (
             <p className={styles.emptySummary}>
-              {product
-                ? "هنوز چارمی اضافه نکرده‌ای؛ اولین انتخاب را شروع کن."
-                : "بعد از انتخاب محصول، چارم‌های طرح تو اینجا نمایش داده می‌شوند."}
+              بیس و چارم‌های انتخابی طرح تو اینجا نمایش داده می‌شوند.
             </p>
           )}
         </section>

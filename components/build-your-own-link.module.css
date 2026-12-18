@@ -1,0 +1,174 @@
+.link {
+  display: block;
+  min-width: 0;
+  border-radius: 17px;
+}
+
+.link:has([data-size="hero"]) {
+  border-radius: 26px;
+}
+
+.link:focus-visible {
+  outline: 2px solid #d27ca8;
+  outline-offset: 3px;
+}
+
+.frame {
+  --radius: 17px;
+  --icon-size: 32px;
+  --arrow-size: 28px;
+  --gap: 8px;
+  --padding: 7px 10px;
+
+  position: relative;
+  isolation: isolate;
+  display: block;
+  overflow: hidden;
+  padding: 1px;
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(249 168 212 / 18%);
+}
+
+.frame::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(135deg, #f9a8d4b3, #ffffff40, #f472b699);
+  content: "";
+}
+
+.frame[data-size="hero"] {
+  --radius: 26px;
+  --icon-size: 48px;
+  --arrow-size: 36px;
+  --gap: 16px;
+  --padding: 20px 24px;
+
+  box-shadow: 0 20px 60px rgb(0 0 0 / 25%);
+}
+
+.frame[data-size="compact"] {
+  --radius: 13px;
+  --icon-size: 24px;
+  --arrow-size: 21px;
+  --gap: 5px;
+  --padding: 5px;
+}
+
+.link:has([data-size="compact"]) {
+  border-radius: 13px;
+}
+
+.surface {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  min-height: 46px;
+  padding: var(--padding);
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: calc(var(--radius) - 1px);
+  background: rgb(0 0 0 / 85%);
+  color: white;
+  transition: background-color 300ms ease;
+}
+
+[data-size="compact"] .surface {
+  min-height: 42px;
+}
+
+.sparkle,
+.arrow {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.sparkle {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  background: white;
+  color: black;
+  font-size: 14px;
+  box-shadow: 0 0 25px rgb(249 168 212 / 55%);
+  transition: transform 500ms ease;
+}
+
+[data-size="hero"] .sparkle {
+  font-size: 18px;
+}
+
+.arrow {
+  width: var(--arrow-size);
+  height: var(--arrow-size);
+  margin-inline-start: auto;
+  border: 1px solid rgb(255 255 255 / 15%);
+  transition: border-color 300ms ease, color 300ms ease;
+}
+
+.copy {
+  min-width: 0;
+  text-align: start;
+}
+
+.label {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+[data-size="hero"] .label {
+  font-size: 16px;
+}
+
+[data-size="compact"] .label {
+  font-size: 12px;
+}
+
+.description {
+  display: block;
+  margin-top: 4px;
+  color: rgb(255 255 255 / 65%);
+  font-size: 12px;
+}
+
+.frame:where(a:hover *, a:focus-visible *) .surface {
+  background: rgb(0 0 0 / 90%);
+}
+
+.frame:where(a:hover *, a:focus-visible *) .arrow {
+  border-color: #f9a8d4;
+  color: #f9a8d4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .link:has([data-size="hero"]) {
+    transition: transform 500ms ease;
+  }
+
+  .link:has([data-size="hero"]):hover {
+    transform: translateY(-4px);
+  }
+
+  .frame:where(a:hover *, a:focus-visible *) .sparkle {
+    transform: rotate(45deg);
+  }
+}
+
+@media (min-width: 768px) {
+  [data-size="hero"] .surface {
+    backdrop-filter: blur(40px);
+  }
+}
+
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .frame[data-size="hero"]::before {
+    inset: -150%;
+    background: conic-gradient(transparent 80deg, #f9a8d4 140deg, white 180deg, #f9a8d4 220deg, transparent 300deg);
+    animation: border-spin 5s linear infinite;
+  }
+}
+
+@keyframes border-spin {
+  to { transform: rotate(360deg); }
+}

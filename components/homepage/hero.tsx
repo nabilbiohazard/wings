@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { BuildYourOwnLink } from "../build-your-own-link";
 import { Icon } from "../icon";
 
 const mobileViewport = "(max-width: 767px), (hover: none)";
@@ -146,36 +147,9 @@ export function Hero() {
               </h1>
 
               {/* BUILD YOUR OWN */}
-              <div className="relative mx-auto mt-8 w-full max-w-[420px]">
-                <div className="absolute -inset-3 hidden rounded-[30px] bg-pink-300/20 blur-2xl md:block motion-safe:md:animate-pulse" />
-
-                <div className="group relative overflow-hidden rounded-[26px] p-[1px]">
-                  <div className="absolute inset-0 bg-linear-to-br from-pink-300/70 via-white/25 to-pink-400/60 motion-safe:md:-inset-[150%] motion-safe:md:animate-[spin_5s_linear_infinite] motion-safe:md:bg-[conic-gradient(from_0deg,transparent_0deg,transparent_80deg,#f9a8d4_140deg,white_180deg,#f9a8d4_220deg,transparent_300deg)]" />
-
-                  <a
-                    href="/custom-design"
-                    className="relative flex items-center justify-between rounded-[25px] border border-white/10 bg-black/85 px-6 py-5 shadow-[0_20px_60px_rgba(0,0,0,0.25)] transition-all duration-500 hover:-translate-y-1 hover:bg-black/90 md:backdrop-blur-2xl"
-                  >
-                    <div className="flex items-center gap-4">
-                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-lg text-black shadow-[0_0_25px_rgba(249,168,212,0.55)] transition-transform duration-500 group-hover:rotate-45">
-                        ✦
-                      </span>
-
-                      <div className="text-right">
-                        <p className="text-base font-medium text-white">
-                          خودت بساز
-                        </p>
-                        <p className="mt-1 text-xs text-white/50">
-                          ترکیب چارم‌های مخصوص تو
-                        </p>
-                      </div>
-                    </div>
-
-                    <span className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-white transition-all duration-300 group-hover:border-pink-300 group-hover:text-pink-300">
-                      <Icon name="arrow" size={15} />
-                    </span>
-                  </a>
-                </div>
+              <div id="build-your-own" className="relative mx-auto mt-8 w-full max-w-[420px] scroll-mt-[calc(var(--site-header-height,5rem)+1rem)]">
+                <div aria-hidden="true" className="pointer-events-none absolute -inset-3 hidden rounded-[30px] bg-pink-300/20 blur-2xl md:block motion-safe:md:animate-pulse" />
+                <BuildYourOwnLink size="hero" description="ترکیب چارم‌های مخصوص تو" />
               </div>
 
               <p className="mt-8 text-lg leading-9 text-white/80">

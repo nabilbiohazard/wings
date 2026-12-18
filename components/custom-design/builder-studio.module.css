@@ -1513,6 +1513,19 @@
   background: #faf0f5;
 }
 
+.selectedList .selectedBase {
+  gap: 8px;
+  padding: 8px 12px;
+  background: white;
+  color: var(--ink);
+  font-size: 0.8125rem;
+}
+
+.selectedBase > span,
+.selectedBase > svg {
+  color: var(--accent);
+}
+
 .selectedList button {
   display: flex;
   align-items: center;

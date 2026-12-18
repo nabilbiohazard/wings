@@ -356,7 +356,7 @@ export function StudioWizard(props: StudioWizardProps) {
                 </div>
               </dl>
               <p className={styles.priceNote}>
-                هزینهٔ ارسال و تخفیف در تسویه‌حساب محاسبه می‌شود.
+                مبلغ نهایی و هزینهٔ ارسال در واتس‌اپ هماهنگ می‌شود.
                 {product.hasOptions
                   ? " قیمت نهایی با انتخاب مدل مشخص می‌شود."
                   : ""}
