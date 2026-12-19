@@ -60,6 +60,7 @@
 }
 
 .surface {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--gap);
@@ -70,6 +71,31 @@
   background: rgb(0 0 0 / 85%);
   color: white;
   transition: background-color 300ms ease;
+}
+
+.loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: inherit;
+  background: #281c24;
+  color: #f9d1e6;
+  font: 400 14px/1 'Cormorant Garamond', Georgia, serif;
+  letter-spacing: 0.18em;
+  pointer-events: none;
+}
+
+.loadingRing {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 1px solid rgb(249 209 230 / 35%);
+  border-top-color: currentColor;
+  border-radius: 50%;
 }
 
 [data-size="compact"] .surface {
@@ -142,6 +168,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .loadingRing {
+    animation: border-spin 850ms linear infinite;
+  }
+
   .link:has([data-size="hero"]) {
     transition: transform 500ms ease;
   }

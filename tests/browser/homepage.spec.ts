@@ -1,5 +1,31 @@
 import { expect, test } from "@playwright/test";
 
+test("the design link shows the Wings loader while navigation is pending", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  let releaseNavigation!: () => void;
+  const holdNavigation = new Promise<void>((resolve) => {
+    releaseNavigation = resolve;
+  });
+  await page.route((url) => url.pathname === "/custom-design", async (route) => {
+    const headers = route.request().headers();
+    if (headers.rsc && !headers["next-router-prefetch"]) await holdNavigation;
+    await route.continue();
+  });
+
+  const link = page.locator("#build-your-own a");
+  try {
+    await page.goto("/");
+    await expect(link.getByText("WINGS", { exact: true })).toHaveCount(0);
+    await link.click();
+    await expect(link.getByText("WINGS", { exact: true })).toBeVisible();
+    await expect(link.locator('[aria-live="polite"]')).toHaveText("در حال باز کردن استودیوی طراحی…");
+  } finally {
+    releaseNavigation();
+  }
+  await expect(page).toHaveURL(/\/custom-design$/);
+  await expect(page.getByText("در حال باز کردن استودیوی طراحی…", { exact: true })).toHaveCount(0);
+});
+
 test("the homepage uses the saved charm selection and order for each collection", async ({ page }) => {
   await page.route("**/api/woo/charm-collections", (route) => route.fulfill({
     json: { collections: {

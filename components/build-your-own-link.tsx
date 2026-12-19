@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BuildYourOwnLoading } from "./build-your-own-loading";
 import { Icon } from "./icon";
 import styles from "./build-your-own-link.module.css";
 
@@ -26,6 +27,7 @@ export function BuildYourOwnContent({
         <span className={styles.arrow}>
           <Icon name="arrow" size={size === "compact" ? 12 : 15} />
         </span>
+        <BuildYourOwnLoading />
       </div>
     </div>
   );

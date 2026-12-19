@@ -46,7 +46,10 @@ export function CommerceProvider({
     let active = true;
     let stored: { owner?: number | null; items?: unknown } = {};
     try {
-      stored = JSON.parse(localStorage.getItem(storageKey) || "{}");
+      const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "null");
+      if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+        stored = saved;
+      }
     } catch {
       /* Invalid storage is ignored. */
     }

@@ -11,6 +11,16 @@ test("an empty guest checkout shows a link back to the shop", async ({
   await expect(page.getByRole("heading", { name: "پرداخت کارت‌به‌کارت" })).toHaveCount(0);
 });
 
+test("a null stored cart opens checkout with an empty cart", async ({ page }) => {
+  await mockStore(page, false);
+  await page.addInitScript(() => localStorage.setItem("wings-cart-v1", "null"));
+
+  await page.goto("/checkout");
+
+  await expect(page.getByText("سبد خرید شما خالی است.")).toBeVisible();
+  await expect(page.locator("html#__next_error__")).toHaveCount(0);
+});
+
 const customer = {
   id: 7,
   phone: "09121234567",
