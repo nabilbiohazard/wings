@@ -1,4 +1,6 @@
 import { wpFetch } from "@/lib/wordpress";
+import woo from "@/lib/woocommerce";
+import { isWooProductInStock, type WooProduct } from "@/lib/woo-mapper";
 import {
   homeCharmCollectionIds,
   type HomeCharmCollections,
@@ -30,8 +32,31 @@ export async function GET() {
         collections[id] = charms.filter(isCharm).slice(0, 10).map(({ id, name, slug, image }) => ({ id, name, slug, image }));
       }
     }
+    const productIds = [...new Set(Object.values(collections).flatMap(
+      (charms) => charms.map(({ id }) => id),
+    ))];
+    if (productIds.length > 0) {
+      const { data: products } = await woo.get("products", {
+        include: productIds.join(","),
+        per_page: productIds.length,
+        status: "publish",
+        stock_status: "instock",
+        _fields: "id,is_in_stock,stock_status",
+      });
+      const inStockIds = new Set((products as WooProduct[])
+        .filter(isWooProductInStock)
+        .map(({ id }) => Number(id)));
+
+      for (const id of homeCharmCollectionIds) {
+        const charms = collections[id];
+        if (charms) {
+          collections[id] = charms.filter((charm) => inStockIds.has(charm.id));
+        }
+      }
+    }
   } catch {
-    // The homepage can still show its original artwork before the plugin is installed.
+    // Keep the original artwork when the curated products cannot be verified.
+    return Response.json({ collections: {} });
   }
   return Response.json({ collections });
 }

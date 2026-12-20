@@ -56,7 +56,10 @@ export function NewArrivals() {
           throw new Error("Invalid category products response");
         }
         if (!controller.signal.aborted) {
-          setCategoryResult({ category: activeCategory, products: data.products });
+          setCategoryResult({
+            category: activeCategory,
+            products: (data.products as Product[]).filter((product) => product.isInStock !== false),
+          });
         }
       })
       .catch(() => {

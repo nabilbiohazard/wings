@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useState } from "react";
 import { HeaderBackdrop } from "@/components/header-backdrop";
-import { cartKey, money } from "@/lib/commerce-types";
+import { cartKey, money, type CartItem } from "@/lib/commerce-types";
 import { SavedDesignPreview } from "../custom-design/SavedDesignPreview";
 import { useCommerce } from "./provider";
 
@@ -19,6 +20,86 @@ const shippingOptions = [
   { id: "post", label: "ارسال با پست", detail: money(postCost, "IRT") },
   { id: "courier", label: "ارسال با پیک", detail: "پرداخت جداگانه طبق کرایهٔ پیک" },
 ] as const;
+
+function OrderItem({ item }: { item: CartItem }) {
+  const design = item.design;
+  const charms = new Map<string, { name: string; quantity: number }>();
+  for (const { charm } of design?.charms ?? []) {
+    const existing = charms.get(charm.id);
+    if (existing) existing.quantity += 1;
+    else charms.set(charm.id, { name: charm.name, quantity: 1 });
+  }
+
+  return (
+    <li className={`gap-4 rounded-2xl border border-[#eee3e5] bg-white p-3 sm:p-4 ${
+      design ? "grid sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "flex items-start"
+    }`}>
+      {design ? (
+        <div
+          role="img"
+          aria-label="پیش‌نمایش طرح"
+          className="grid place-items-center rounded-xl border border-[#f0e3e6] bg-[#fbf6f7] p-3"
+        >
+          <div className="w-full max-w-60">
+            <SavedDesignPreview design={design} fit />
+          </div>
+        </div>
+      ) : item.image && (
+        <div className="relative size-16 shrink-0 rounded-xl bg-[#fbf6f7] sm:size-20">
+          <Image
+            src={item.image}
+            alt=""
+            fill
+            unoptimized
+            sizes="(max-width: 639px) 64px, 80px"
+            className="rounded-xl object-contain p-1"
+          />
+        </div>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col px-1 py-1">
+        <h3 className="wrap-break-word text-base leading-7 font-semibold text-[#38292e]">
+          {design && <span className="me-1 text-sm font-medium text-[#79465a]">بیس</span>}{" "}
+          {design?.product.name || item.name}
+        </h3>
+        {item.variation_label && (
+          <p className="mt-1 wrap-break-word text-xs text-[#725c65]">{item.variation_label}</p>
+        )}
+        {charms.size > 0 && (
+          <div className="mt-3 mb-4">
+            <h4 className="mb-2 text-xs font-medium text-[#725c65]">چارم‌های انتخاب‌شده</h4>
+            <ul className="flex flex-wrap gap-2" role="list">
+              {Array.from(charms, ([id, { name, quantity }]) => (
+                <li
+                  key={id}
+                  className="inline-flex max-w-full items-center gap-2 rounded-lg border border-[#eee3e5] bg-[#faf5f7] px-2.5 py-1.5 text-xs leading-5 text-[#49313e]"
+                >
+                  <span className="min-w-0 wrap-break-word">{name}</span>
+                  {quantity > 1 && (
+                    <bdi dir="ltr" className="shrink-0 rounded-md bg-[#efdee6] px-1.5 font-semibold">
+                      ×{quantity.toLocaleString("fa-IR")}
+                    </bdi>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div className="mt-auto pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#eee3e5] pt-3 text-sm">
+            <span className="text-xs text-[#725c65]">
+              تعداد {item.quantity.toLocaleString("fa-IR")}
+            </span>
+            <strong className="font-semibold text-[#49313e]">
+              {item.design_pending
+                ? "قیمت در انتظار تأیید فروشگاه"
+                : money(item.price * item.quantity, "IRT")}
+            </strong>
+          </div>
+        </div>
+      </div>
+    </li>
+  );
+}
 
 export function Checkout() {
   const { cart, loading } = useCommerce();
@@ -53,49 +134,16 @@ export function Checkout() {
           </section>
         ) : (
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-            <section className="commerce-panel" aria-labelledby="checkout-summary">
-              <h2 id="checkout-summary" className="text-lg font-medium">
+            <section className="commerce-panel min-w-0" aria-labelledby="checkout-summary">
+              <h2 id="checkout-summary" className="mb-4 text-xl font-semibold text-[#38292e]">
                 خلاصه سفارش
               </h2>
-              <ul className="divide-y divide-[#eee3e5]">
+              <ul className="space-y-3" role="list">
                 {cart.map((item) => (
-                  <li key={cartKey(item)} className="flex items-start gap-4 py-4">
-                    {item.design && (
-                      <div className="w-20 shrink-0 sm:w-24">
-                        <SavedDesignPreview design={item.design} />
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <h3 className="text-sm font-medium wrap-break-word">
-                        {item.design && <span className="me-2 text-[#79465a]">بیس</span>}{" "}
-                        {item.design?.product.name || item.name}
-                      </h3>
-                      {item.variation_label && (
-                        <p className="text-xs text-[#8b777d]">{item.variation_label}</p>
-                      )}
-                      {item.design && (
-                        <div className="space-y-1 text-sm">
-                          <h4>چارم‌های انتخاب‌شده</h4>
-                          <ul className="list-disc space-y-1 ps-4 marker:text-[#9b5870]">
-                            {item.design.charms.map(({ instanceId, charm }) => (
-                              <li key={instanceId}>{charm.name}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                      <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">
-                        <span>تعداد {item.quantity.toLocaleString("fa-IR")}</span>
-                        <span>
-                          {item.design_pending
-                            ? "قیمت در انتظار تأیید فروشگاه"
-                            : money(item.price * item.quantity, "IRT")}
-                        </span>
-                      </div>
-                    </div>
-                  </li>
+                  <OrderItem key={cartKey(item)} item={item} />
                 ))}
               </ul>
-              <div className="space-y-4 border-t border-[#eee3e5] pt-4">
+              <div className="mt-5 space-y-4 border-t border-[#eee3e5] pt-5">
                 <fieldset className="min-w-0">
                   <legend className="mb-2 text-sm font-medium">روش ارسال</legend>
                   <div className="grid gap-2 sm:grid-cols-2">

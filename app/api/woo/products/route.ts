@@ -1,5 +1,5 @@
 import woo, { getWooCurrency } from "@/lib/woocommerce";
-import { mapWooProduct, type WooProduct } from "@/lib/woo-mapper";
+import { isWooProductInStock, mapWooProduct, type WooProduct } from "@/lib/woo-mapper";
 import { homeProductCategories, normalizeCategory } from "@/lib/products";
 import type { ProductCategory } from "@/lib/types";
 
@@ -37,9 +37,10 @@ export async function GET(request: Request) {
   }
 
   try {
-    const params: { per_page: number; status: string; category?: string } = {
+    const params: { per_page: number; status: string; stock_status: string; category?: string } = {
       per_page: 12,
       status: "publish",
+      stock_status: "instock",
     };
 
     if (filter.id !== "all") {
@@ -57,9 +58,9 @@ export async function GET(request: Request) {
 
     return Response.json({
       success: true,
-      products: response.data.map((product: WooProduct) =>
-        mapWooProduct(product, currency),
-      ),
+      products: (response.data as WooProduct[])
+        .filter(isWooProductInStock)
+        .map((product) => mapWooProduct(product, currency)),
     });
   } catch {
     return Response.json(

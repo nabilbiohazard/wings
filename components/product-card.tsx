@@ -91,6 +91,8 @@ export function ProductCard({
   theme = "light",
 }: ProductCardProps) {
   const { favorites, toggleFavorite } = useShop();
+  if (product.isInStock === false) return null;
+
   const saved = favorites.includes(product.id);
   const href = `/shop/${product.slug}`;
   const secondImage = product.images?.[1];
@@ -101,7 +103,6 @@ export function ProductCard({
   const discount = hasDiscount
     ? Math.round(((regularPrice - salePrice) / regularPrice) * 100)
     : 0;
-  const inStock = product.isInStock !== false;
   const material = product.attributes?.find((attribute) =>
     /جنس|material/i.test(attribute.name),
   )?.options[0];
@@ -145,11 +146,11 @@ export function ProductCard({
           )}
         </Link>
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-linear-to-t from-black/20 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-        {(!inStock || hasDiscount) && (
+        {hasDiscount && (
           <span
-            className={`pointer-events-none absolute top-2.5 right-2.5 rounded-full px-3 py-1.5 text-[10px] font-semibold shadow-sm sm:text-[11px] ${!inStock ? "bg-white/95 text-[#74686b]" : "bg-[#8f425f] text-white"}`}
+            className="pointer-events-none absolute top-2.5 right-2.5 rounded-full bg-[#8f425f] px-3 py-1.5 text-[10px] font-semibold text-white shadow-sm sm:text-[11px]"
           >
-            {!inStock ? "ناموجود" : `${persianNumber(discount)}٪ تخفیف`}
+            {persianNumber(discount)}٪ تخفیف
           </span>
         )}
         <button

@@ -32,8 +32,12 @@ export function Wishlist({
   onRemoveDesign: (id: string) => void;
   onClose: () => void;
 }) {
-  const selected = products.filter((product) => favorites.includes(product.id));
-  const count = favorites.length + designs.length;
+  const selected = products.filter(
+    (product) => product.isInStock !== false && favorites.includes(product.id),
+  );
+  const count = selected.length + designs.length;
+  const loadingFavorites = favorites.length > 0 && loading;
+  const failedFavorites = favorites.length > 0 && failed;
   return (
     <div className={styles.wishlist} dir="rtl">
       <div className={styles.intro}>
@@ -119,20 +123,20 @@ export function Wishlist({
           </div>
         </section>
       )}
-      {favorites.length > 0 && (
+      {(selected.length > 0 || loadingFavorites || failedFavorites) && (
         <section aria-labelledby="wishlist-products-title">
           <div className={styles.sectionHeading}>
             <h4 id="wishlist-products-title">
               <Heart size={17} /> محصولات مورد علاقه
             </h4>
-            <span>{persianNumber(favorites.length)} محصول</span>
+            <span>{persianNumber(selected.length)} محصول</span>
           </div>
-          {loading && (
+          {loadingFavorites && (
             <p className={styles.feedback} role="status">
               در حال دریافت انتخاب‌های تو…
             </p>
           )}
-          {failed && (
+          {failedFavorites && (
             <p className={styles.feedback} role="alert">
               دریافت محصولات انجام نشد؛ کمی بعد دوباره تلاش کن.
             </p>
@@ -181,9 +185,7 @@ export function Wishlist({
                     </Link>
                   </h5>
                   <div className={styles.price}>
-                    <span>
-                      {product.isInStock === false ? "ناموجود" : "قیمت محصول"}
-                    </span>
+                    <span>قیمت محصول</span>
                     <strong>
                       {persianNumber(product.price)} <small>تومان</small>
                     </strong>
@@ -200,14 +202,9 @@ export function Wishlist({
               </article>
             ))}
           </div>
-          {!loading && !failed && selected.length < favorites.length && (
-            <p className={styles.feedback}>
-              بعضی از محصولات ذخیره‌شده دیگر در فروشگاه در دسترس نیستند.
-            </p>
-          )}
         </section>
       )}
-      {count === 0 && (
+      {count === 0 && !loadingFavorites && !failedFavorites && (
         <div className={styles.empty}>
           <Heart size={46} strokeWidth={1} />
           <h4>جای انتخاب‌های تو خالی است</h4>

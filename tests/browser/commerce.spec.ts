@@ -416,14 +416,19 @@ test("server routes reject foreign origins, arbitrary paths, and oversized JSON"
   expect(oversized.status()).toBe(413);
 });
 
-test("guest checkout shows the original design, every charm and manual payment details", async ({
+test("guest checkout fits the original design, groups repeated charms and shows manual payment details", async ({
   page,
 }) => {
   await mockStore(page, false);
   const saved = {
     id: "a36b2367-7875-4446-a93a-c88f386fe2e5",
     savedAt: "2026-10-14T12:00:00Z",
-    product: { ...product, name: "دستبند پایه", category: "bracelets" },
+    product: {
+      ...product,
+      name: "دستبند پایه",
+      category: "bracelets",
+      image: "/images/bracelet-bc-2.webp",
+    },
     charms: [
       {
         instanceId: "original-charm",
@@ -439,9 +444,9 @@ test("guest checkout shows the original design, every charm and manual payment d
       },
       {
         instanceId: "another-charm",
-        x: 350,
-        y: 460,
-        rotation: 0,
+        x: 35,
+        y: 580,
+        rotation: 35,
         charm: {
           id: "clover",
           name: "Clover",
@@ -478,7 +483,7 @@ test("guest checkout shows the original design, every charm and manual payment d
       version: 1,
       charms: [
         { x: 300.25, y: 500.75, rotation: -27.5 },
-        { x: 350, y: 460, rotation: 0 },
+        { x: 35, y: 580, rotation: 35 },
       ],
     },
   });
@@ -492,7 +497,8 @@ test("guest checkout shows the original design, every charm and manual payment d
     .click();
   const summary = page.getByRole("region", { name: "خلاصه سفارش" });
   await expect(summary.getByRole("heading", { name: `بیس ${saved.product.name}` })).toBeVisible();
-  await expect(summary.getByText("Clover", { exact: true })).toHaveCount(2);
+  await expect(summary.getByText("Clover", { exact: true })).toHaveCount(1);
+  await expect(summary.getByText("×۲", { exact: true })).toBeVisible();
   await expect(summary.getByText("۴۵٬۰۰۰ تومان", { exact: true }).last()).toBeVisible();
   await expect(page.getByText("6221061222038228", { exact: true })).toBeVisible();
   await expect(page.getByText("سما ناصری", { exact: true })).toBeVisible();
@@ -517,7 +523,21 @@ test("guest checkout shows the original design, every charm and manual payment d
   await post.check();
   await expect(summary.getByText("۱۹۵٬۰۰۰ تومان", { exact: true })).toBeVisible();
   expect(checkoutRequests).toEqual([]);
-  const overlay = summary.locator("div[aria-hidden=true] div.absolute").first();
+  const preview = summary.getByRole("img", { name: "پیش‌نمایش طرح" });
+  await expect(preview).toBeVisible();
+  const images = preview.locator("img");
+  await expect(images).toHaveCount(3);
+  const frame = (await preview.boundingBox())!;
+  for (const image of await images.all()) {
+    await expect(image).toHaveJSProperty("complete", true);
+    expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    const bounds = (await image.boundingBox())!;
+    expect(bounds.x).toBeGreaterThanOrEqual(frame.x);
+    expect(bounds.y).toBeGreaterThanOrEqual(frame.y);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(frame.x + frame.width);
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(frame.y + frame.height);
+  }
+  const overlay = preview.locator("div[aria-hidden=true] div.absolute").first();
   await expect(overlay).toHaveCSS("transform-origin", /.+/);
   const style = await overlay.getAttribute("style");
   expect(style).toContain("rotate(-27.5deg)");

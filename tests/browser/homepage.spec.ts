@@ -78,7 +78,18 @@ test("homepage filters request products from the selected WooCommerce category",
       price: 250_000,
       image: "",
       images: [],
+      isInStock: true,
     }] : [];
+    products.push({
+      id: 100,
+      slug: "out-of-stock",
+      name: "محصول ناموجود",
+      category,
+      price: 250_000,
+      image: "",
+      images: [],
+      isInStock: false,
+    });
     return route.fulfill({ json: { success: true, products } });
   });
 
@@ -103,6 +114,7 @@ test("homepage filters request products from the selected WooCommerce category",
   await filters.getByRole("button", { name: "گوشواره" }).click();
   await expect(cards.getByRole("status")).toHaveText("فعلاً محصولی در این دسته نیست.");
   await expect(headings).toHaveCount(0);
+  await expect(cards.locator(".swiper-slide")).toHaveCount(0);
 
   await filters.getByRole("button", { name: "همه", exact: true }).click();
   await expect(headings).toHaveText([productsByCategory.all]);

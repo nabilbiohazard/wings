@@ -22,7 +22,6 @@ type Filters = {
   materials: string[];
   min: string;
   max: string;
-  stock: boolean;
   sale: boolean;
 };
 type Sort = "newest" | "popular" | "low" | "high";
@@ -40,7 +39,6 @@ const empty: Filters = {
   materials: [],
   min: "",
   max: "",
-  stock: false,
   sale: false,
 };
 const format = (value: number) => value.toLocaleString("fa-IR");
@@ -132,7 +130,6 @@ export function ShopCatalogue({
     const result = products.filter((product) => {
       if (!matchesProductCategory(product, selected.category)) return false;
       if (product.price < minimum || product.price > maximum) return false;
-      if (selected.stock && product.isInStock === false) return false;
       if (selected.sale && !product.onSale) return false;
       if (
         selected.materials.length &&
@@ -171,7 +168,6 @@ export function ShopCatalogue({
     selected.category,
     selected.min,
     selected.max,
-    selected.stock,
     selected.sale,
     selected.materials,
   ]);
@@ -181,7 +177,6 @@ export function ShopCatalogue({
     filters.materials.length +
     Number(Boolean(filters.min)) +
     Number(Boolean(filters.max)) +
-    Number(filters.stock) +
     Number(filters.sale);
   function update(patch: Partial<Filters>) {
     setFilters((current) => ({ ...current, ...patch }));
@@ -305,15 +300,6 @@ export function ShopCatalogue({
           <legend className="pt-6 text-sm font-semibold text-[#332a2c]">
             ویژگی‌ها
           </legend>
-          <label className="flex cursor-pointer items-center gap-3 text-sm text-[#68595e]">
-            <input
-              type="checkbox"
-              checked={value.stock}
-              onChange={(event) => change({ stock: event.target.checked })}
-              className="accent-[#a45e77]"
-            />
-            فقط کالاهای موجود
-          </label>
           <label className="flex cursor-pointer items-center gap-3 text-sm text-[#68595e]">
             <input
               type="checkbox"

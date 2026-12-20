@@ -60,6 +60,15 @@ export interface WooProduct {
   }[];
 }
 
+export function isWooProductInStock(
+  product: Pick<WooProduct, "is_in_stock" | "stock_status">,
+) {
+  return (
+    product.is_in_stock !== false &&
+    (!product.stock_status || product.stock_status === "instock")
+  );
+}
+
 export function mapWooProduct(
   product: WooProduct,
   storeCurrency: string,
@@ -89,20 +98,6 @@ export function mapWooProduct(
     product.prices?.sale_price ?? product.sale_price ?? priceSource;
 
   const currency = product.prices?.currency_code ?? storeCurrency;
-
-  /*
-   * Store API:
-   * is_in_stock
-   *
-   * wc/v3:
-   * stock_status
-   */
-  const isInStock =
-    typeof product.is_in_stock === "boolean"
-      ? product.is_in_stock
-      : product.stock_status
-        ? product.stock_status === "instock"
-        : true;
 
   const isPurchasable =
     typeof product.is_purchasable === "boolean"
@@ -148,7 +143,7 @@ export function mapWooProduct(
 
     description: product.description ?? "",
 
-    isInStock,
+    isInStock: isWooProductInStock(product),
 
     isPurchasable,
 

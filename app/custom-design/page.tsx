@@ -21,10 +21,7 @@ export default async function CharmBuilderPage({
     .then(({ products: items, middleCharmProductIds }) => ({
       products: items
         .filter(
-          (product) =>
-            product.isInStock !== false &&
-            Boolean(product.charmLayout) &&
-            isCustomizable(product),
+          (product) => Boolean(product.charmLayout) && isCustomizable(product),
         )
         .map((product) =>
           toDesignProduct(product, middleCharmProductIds.has(product.id)),

@@ -1,5 +1,5 @@
 import woo, { getWooCurrency } from "./woocommerce";
-import { mapWooProduct, type WooProduct } from "./woo-mapper";
+import { isWooProductInStock, mapWooProduct, type WooProduct } from "./woo-mapper";
 import type { Product } from "./types";
 import { hasMiddleCharmTag } from "./charm-products";
 
@@ -59,6 +59,7 @@ export async function getProductCatalogue({
     const query = {
       per_page: 100,
       status: "publish",
+      stock_status: "instock",
       ...(fields ? { _fields: fields } : {}),
       ...(category ? { category } : {}),
     };
@@ -77,7 +78,7 @@ export async function getProductCatalogue({
     const totalPages = Number.isFinite(reportedPages)
       ? Math.max(1, reportedPages)
       : 1;
-    const products: Product[] = firstPage.data.map(mapProduct);
+    const products: Product[] = firstPage.data.filter(isWooProductInStock).map(mapProduct);
 
     // WooCommerce caps each response at 100 products. Fetch the remaining pages
     // in small groups so the filters see the complete catalogue.
@@ -88,7 +89,7 @@ export async function getProductCatalogue({
           (_, index) => woo.get("products", { ...query, page: start + index }),
         ),
       );
-      products.push(...pages.flatMap((page) => page.data.map(mapProduct)));
+      products.push(...pages.flatMap((page) => page.data.filter(isWooProductInStock).map(mapProduct)));
     }
 
     return { products, currency, middleCharmProductIds };

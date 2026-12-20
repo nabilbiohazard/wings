@@ -117,7 +117,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState(false);
-  const productsRequested = useRef(false);
+  const productsRequestPending = useRef(false);
 
   const [panel, setPanel] = useState<Panel>(null);
 
@@ -151,8 +151,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   };
 
   const loadProducts = useCallback(() => {
-    if (productsRequested.current) return;
-    productsRequested.current = true;
+    if (productsRequestPending.current) return;
+    productsRequestPending.current = true;
 
     fetch("/api/woo/products")
       .then((response) => {
@@ -163,13 +163,17 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (data.success === false || !Array.isArray(data.products)) {
           throw new Error("Invalid product response");
         }
-        setProducts(data.products);
+        setProducts((data.products as Product[]).filter((product) => product.isInStock !== false));
+        setProductsError(false);
       })
       .catch(() => {
         setProducts([]);
         setProductsError(true);
       })
-      .finally(() => setProductsLoading(false));
+      .finally(() => {
+        productsRequestPending.current = false;
+        setProductsLoading(false);
+      });
   }, []);
 
   useEffect(() => {

@@ -52,8 +52,6 @@ export default async function ProductPage({
       )
     : 0;
 
-  const inStock = product.isInStock !== false;
-
   const shortDescription = stripHtml(product.shortDescription);
   const attributes = product.attributes?.filter(
     (attribute) => attribute.visible !== false && (!product.hasOptions || !attribute.variation),
@@ -123,15 +121,14 @@ export default async function ProductPage({
 
                 <div className="flex items-center gap-2 text-xs text-black/45">
                   <span
-                    className={`
+                    className="
                       h-1.5 w-1.5
                       rounded-full
-
-                      ${inStock ? "bg-emerald-500" : "bg-black/20"}
-                    `}
+                      bg-emerald-500
+                    "
                   />
 
-                  {inStock ? "موجود در انبار" : "ناموجود"}
+                  موجود در انبار
                 </div>
               </div>
 
@@ -299,7 +296,7 @@ export default async function ProductPage({
                     <p className="text-[10px] text-black/35">وضعیت</p>
 
                     <p className="mt-1.5 text-xs text-black/70">
-                      {inStock ? "آماده سفارش" : "ناموجود"}
+                      آماده سفارش
                     </p>
                   </div>
 

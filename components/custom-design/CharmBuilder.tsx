@@ -115,9 +115,9 @@ export function CharmBuilder({
     paletteCharms.map((charm) => [charm.id, charm]),
   );
   const excludesMiddleCharms = Boolean(selectedProduct && !selectedProduct.acceptsMiddleCharms);
-  const compatibleCharms = excludesMiddleCharms
-    ? paletteCharms.filter((charm) => !charm.middleCharm)
-    : paletteCharms;
+  const compatibleCharms = paletteCharms.filter(
+    (charm) => charm.available !== false && (!excludesMiddleCharms || !charm.middleCharm),
+  );
   const [step, setStep] = useState<StudioStep>(initialCharms.length ? 3 : 1);
   const [saveConfirmationOpen, setSaveConfirmationOpen] = useState(false);
   const [placedState, setPlacedCharms] =
