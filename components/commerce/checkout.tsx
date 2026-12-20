@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { HeaderBackdrop } from "@/components/header-backdrop";
 import { cartKey, money } from "@/lib/commerce-types";
 import { SavedDesignPreview } from "../custom-design/SavedDesignPreview";
@@ -13,11 +14,26 @@ const payment = {
   whatsapp: "https://wa.me/989376080574",
 };
 
+const postCost = 150_000;
+const shippingOptions = [
+  { id: "post", label: "ارسال با پست", detail: money(postCost, "IRT") },
+  { id: "courier", label: "ارسال با پیک", detail: "پرداخت جداگانه طبق کرایهٔ پیک" },
+] as const;
+
 export function Checkout() {
   const { cart, loading } = useCommerce();
-  const total = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const [shipping, setShipping] = useState<(typeof shippingOptions)[number]["id"]>("post");
+  const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const hasPendingPrice = cart.some((item) => item.design_pending);
   const hasDesign = cart.some((item) => item.design);
+  const shipsByPost = shipping === "post";
+  const payable = money(subtotal + (shipsByPost ? postCost : 0), "IRT");
+  const shippingMessage = shipsByPost
+    ? `ارسال با پست (${money(postCost, "IRT")})`
+    : "ارسال با پیک (پرداخت جداگانه طبق کرایهٔ پیک)";
+  const whatsappMessage = hasPendingPrice
+    ? `سلام، برای تأیید قیمت سفارشم پیام می‌فرستم. روش ارسال: ${shippingMessage}.`
+    : `سلام، برای هماهنگی سفارشم پیام می‌فرستم. روش ارسال: ${shippingMessage}. مبلغ کارت‌به‌کارت: ${payable}.`;
 
   return (
     <main className="commerce-page min-h-screen pb-20" dir="rtl">
@@ -79,20 +95,54 @@ export function Checkout() {
                   </li>
                 ))}
               </ul>
-              {!hasPendingPrice && (
-                <p className="flex flex-wrap justify-between gap-2 border-t border-[#eee3e5] pt-4 text-sm">
-                  جمع کالاها <strong>{money(total, "IRT")}</strong>
-                </p>
-              )}
+              <div className="space-y-4 border-t border-[#eee3e5] pt-4">
+                <fieldset className="min-w-0">
+                  <legend className="mb-2 text-sm font-medium">روش ارسال</legend>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {shippingOptions.map(({ id, label, detail }) => (
+                      <label key={id} className="flex cursor-pointer items-start gap-2 rounded-xl border border-[#eee3e5] p-3 text-sm has-checked:border-[#9b5870] has-checked:bg-[#faf5f3]">
+                        <input
+                          className="mt-1 shrink-0 accent-[#9b5870]"
+                          type="radio"
+                          name="shipping-method"
+                          value={id}
+                          checked={shipping === id}
+                          onChange={() => setShipping(id)}
+                        />
+                        <span className="space-y-1">
+                          <span className="block font-medium">{label}</span>
+                          <span className="block text-xs text-[#79465a]">{detail}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <dl className="space-y-2 rounded-xl bg-[#faf5f3] p-4 text-sm" aria-live="polite">
+                  {!hasPendingPrice && (
+                    <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
+                      <dt>جمع کالاها</dt>
+                      <dd>{money(subtotal, "IRT")}</dd>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
+                    <dt>هزینهٔ ارسال</dt>
+                    <dd>{shipsByPost ? money(postCost, "IRT") : "طبق کرایهٔ پیک، جداگانه"}</dd>
+                  </div>
+                  <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-[#eee3e5] pt-2 font-medium">
+                    <dt>مبلغ کارت‌به‌کارت</dt>
+                    <dd>{hasPendingPrice ? "پس از تأیید قیمت سفارش" : payable}</dd>
+                  </div>
+                </dl>
+              </div>
             </section>
             <section className="commerce-panel space-y-4" aria-labelledby="checkout-payment">
               <h2 id="checkout-payment" className="text-lg font-medium">
                 پرداخت کارت‌به‌کارت
               </h2>
               <p className="text-sm leading-7">
-                مبلغ نهایی و هزینهٔ ارسال را در واتس‌اپ هماهنگ کنید. سپس مبلغ
-                سفارش را به شمارهٔ کارت زیر واریز کنید و رسید را در همان گفتگو
-                بفرستید.
+                {hasPendingPrice
+                  ? "برای تأیید مبلغ سفارش، در واتس‌اپ پیام بدهید. پس از تأیید، مبلغ را به شمارهٔ کارت زیر واریز کنید و رسید را در همان گفتگو بفرستید."
+                  : "مبلغ کارت‌به‌کارت را به شمارهٔ کارت زیر واریز کنید و رسید را در واتس‌اپ بفرستید."}
                 {hasDesign && " برای هماهنگی چیدمان چارم‌ها، تصویر طرح را هم بفرستید."}
               </p>
               <dl className="space-y-2 rounded-xl bg-[#faf5f3] p-4 text-sm">
@@ -109,7 +159,7 @@ export function Checkout() {
               </dl>
               <a
                 className="commerce-button w-full flex-wrap"
-                href={payment.whatsapp}
+                href={`${payment.whatsapp}?text=${encodeURIComponent(whatsappMessage)}`}
                 target="_blank"
                 rel="noopener noreferrer"
               >

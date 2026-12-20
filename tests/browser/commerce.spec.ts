@@ -496,7 +496,26 @@ test("guest checkout shows the original design, every charm and manual payment d
   await expect(summary.getByText("۴۵٬۰۰۰ تومان", { exact: true }).last()).toBeVisible();
   await expect(page.getByText("6221061222038228", { exact: true })).toBeVisible();
   await expect(page.getByText("سما ناصری", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: /هماهنگی در واتس‌اپ 09376080574/ })).toHaveAttribute("href", "https://wa.me/989376080574");
+  const whatsapp = page.getByRole("link", { name: /هماهنگی در واتس‌اپ 09376080574/ });
+  const post = summary.getByRole("radio", { name: /ارسال با پست/ });
+  const courier = summary.getByRole("radio", { name: /ارسال با پیک/ });
+  await expect(post).toBeChecked();
+  await expect(summary.getByText("۱۵۰٬۰۰۰ تومان", { exact: true })).toHaveCount(2);
+  await expect(summary.getByText("۱۹۵٬۰۰۰ تومان", { exact: true })).toBeVisible();
+  await expect(whatsapp).toHaveAttribute("href", /^https:\/\/wa\.me\/989376080574\?text=/);
+  const postMessage = new URL((await whatsapp.getAttribute("href"))!).searchParams.get("text");
+  expect(postMessage).toContain("ارسال با پست (۱۵۰٬۰۰۰ تومان)");
+  expect(postMessage).toContain("مبلغ کارت‌به‌کارت: ۱۹۵٬۰۰۰ تومان");
+
+  await courier.check();
+  await expect(summary.getByText("طبق کرایهٔ پیک، جداگانه")).toBeVisible();
+  await expect(summary.getByText("۱۹۵٬۰۰۰ تومان", { exact: true })).toHaveCount(0);
+  const courierMessage = new URL((await whatsapp.getAttribute("href"))!).searchParams.get("text");
+  expect(courierMessage).toContain("ارسال با پیک");
+  expect(courierMessage).toContain("مبلغ کارت‌به‌کارت: ۴۵٬۰۰۰ تومان");
+
+  await post.check();
+  await expect(summary.getByText("۱۹۵٬۰۰۰ تومان", { exact: true })).toBeVisible();
   expect(checkoutRequests).toEqual([]);
   const overlay = summary.locator("div[aria-hidden=true] div.absolute").first();
   await expect(overlay).toHaveCSS("transform-origin", /.+/);
@@ -560,4 +579,7 @@ test("an outdated bridge does not block adding a design draft or lose it on relo
   await page.getByRole("link", { name: "ادامه و ثبت سفارش" }).click();
   await expect(page.getByText("قیمت در انتظار تأیید فروشگاه")).toBeVisible();
   await expect(page.getByText("جمع کالاها", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("پس از تأیید قیمت سفارش", { exact: true })).toBeVisible();
+  await page.getByRole("radio", { name: /ارسال با پیک/ }).check();
+  await expect(page.getByText("پس از تأیید قیمت سفارش", { exact: true })).toBeVisible();
 });
