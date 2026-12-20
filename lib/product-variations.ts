@@ -1,4 +1,45 @@
-import type { Variation, VariationAttribute } from "./commerce-types";
+import type { Variation, VariationAttribute, VariationCatalogue } from "./commerce-types";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isStringMap(value: unknown) {
+  // PHP can serialize an empty attribute map as [].
+  if (Array.isArray(value)) return value.length === 0;
+  return isRecord(value) && Object.values(value).every((item) => typeof item === "string");
+}
+
+export function isVariationCatalogue(value: unknown): value is VariationCatalogue {
+  if (!isRecord(value) || !Array.isArray(value.attributes) || !Array.isArray(value.variations)) {
+    return false;
+  }
+
+  return (
+    (value.defaults === undefined || isStringMap(value.defaults)) &&
+    value.attributes.every((attribute: unknown) =>
+      isRecord(attribute) &&
+      typeof attribute.key === "string" &&
+      typeof attribute.name === "string" &&
+      Array.isArray(attribute.options) &&
+      attribute.options.every((option: unknown) =>
+        isRecord(option) && typeof option.value === "string" && typeof option.label === "string",
+      ),
+    ) &&
+    value.variations.every((variation: unknown) =>
+      isRecord(variation) &&
+      Number.isSafeInteger(variation.id) &&
+      typeof variation.label === "string" &&
+      typeof variation.price === "string" &&
+      typeof variation.currency === "string" &&
+      typeof variation.in_stock === "boolean" &&
+      typeof variation.purchasable === "boolean" &&
+      isStringMap(variation.attributes) &&
+      (variation.image === undefined || typeof variation.image === "string") &&
+      (variation.weight === undefined || typeof variation.weight === "string"),
+    )
+  );
+}
 
 export function twoColorOptions(
   variations: { attributes: { name: string; slug?: string; option: string }[] }[],

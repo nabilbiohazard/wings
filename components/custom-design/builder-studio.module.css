@@ -1282,12 +1282,11 @@
 
 .charmCard h3 {
   margin: 3px 0;
-  color: #37252d;
-  font-size: 0.875rem;
-  line-height: 1.5;
-  font-weight: 600;
+  font-size: 11px;
+  line-height: 1.6;
+  font-weight: 500;
   text-align: center;
-  min-height: 3em;
+  height: 32px;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1298,10 +1297,8 @@
 .charmPrice {
   margin: auto 0 0;
   text-align: center;
-  color: #654553;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 1.55;
+  color: var(--muted);
+  font-size: 10px;
 }
 
 .countBadge {
@@ -1362,7 +1359,7 @@
   flex-shrink: 0;
 }
 
-.charmItem .colorActions button {
+.colorActions button {
   display: grid;
   align-content: center;
   justify-items: center;
@@ -1371,8 +1368,7 @@
   padding: 4px 2px;
   background: #f4e9ef;
   color: #713e53;
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: 11px;
   line-height: 1.4;
   overflow-wrap: anywhere;
   text-align: center;
@@ -1408,7 +1404,7 @@
 }
 
 .colorActions small {
-  font-size: 0.75rem;
+  font-size: 9px;
 }
 
 .choosePositionButton {
@@ -2324,9 +2320,26 @@
 }
 .studio .charmCard h3 {
   margin-top: 8px;
+  height: auto;
+  min-height: 3em;
+  color: #37252d;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
 }
 .studio .charmPrice {
   padding-bottom: 3px;
+  color: #654553;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.55;
+}
+.studio .colorActions button {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.studio .colorActions small {
+  font-size: 0.75rem;
 }
 .studio .addButton {
   min-height: 36px;

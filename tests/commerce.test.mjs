@@ -22,9 +22,21 @@ import {
 import {
   findVariationImage,
   isImageAttribute,
+  isVariationCatalogue,
   matchesVariation,
   twoColorOptions,
 } from "../lib/product-variations.ts";
+
+test("the variation catalogue rejects a broken options response and supports empty PHP attribute maps", () => {
+  const color = { key: "attribute_pa_color", name: "Color", options: [{ value: "gold", label: "Gold" }] };
+  const variation = { id: 21, label: "Gold", price: "150000", currency: "IRR", in_stock: true, purchasable: true, attributes: [] };
+
+  assert.equal(isVariationCatalogue({ attributes: [color], variations: [variation], defaults: {} }), true);
+  assert.equal(isVariationCatalogue({ attributes: [color], variations: [] }), true);
+  assert.equal(isVariationCatalogue({ attributes: [{ ...color, options: null }], variations: [variation] }), false);
+  assert.equal(isVariationCatalogue({ attributes: [color], variations: [{ ...variation, attributes: null }] }), false);
+  assert.equal(isVariationCatalogue({}), false);
+});
 
 test("middle charm compatibility recognizes the internal WooCommerce tag", () => {
   assert.equal(hasMiddleCharmTag([{ name: "چارم‌های میانی" }]), true);

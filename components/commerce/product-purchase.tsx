@@ -7,7 +7,7 @@ import styles from "./product-purchase.module.css";
 import { commerce } from "@/lib/commerce-client";
 import { money, cartPayload, toToman, variationPriceRange } from "@/lib/commerce-types";
 import type { VariationAttribute, VariationCatalogue } from "@/lib/commerce-types";
-import { findVariationImage, isImageAttribute, matchesVariation } from "@/lib/product-variations";
+import { findVariationImage, isImageAttribute, isVariationCatalogue, matchesVariation } from "@/lib/product-variations";
 import type { Product } from "@/lib/types";
 import { useShop } from "@/components/shop-provider";
 import { useCommerce } from "./provider";
@@ -56,11 +56,14 @@ export function ProductPurchase({
   useEffect(() => {
     if (!product.hasOptions) return;
     const controller = new AbortController();
-    commerce<VariationCatalogue>(
+    commerce<unknown>(
       `products/${product.id}/variations`,
     )
       .then((result) => {
         if (!controller.signal.aborted) {
+          if (!isVariationCatalogue(result)) {
+            throw new Error("دریافت مدل‌های محصول انجام نشد؛ دوباره تلاش کنید.");
+          }
           setCatalogue(result);
           setSelected(result.defaults ?? {});
         }
