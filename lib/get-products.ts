@@ -36,7 +36,7 @@ export function getProducts(): Promise<Product[]> {
     return Promise.resolve(cachedShopProducts.products);
   }
 
-  pendingShopProducts ??= getProductCatalogue(SHOP_PRODUCT_FIELDS.join(","))
+  pendingShopProducts ??= getProductCatalogue({ fields: SHOP_PRODUCT_FIELDS.join(",") })
     .then(({ products }) => {
       cachedShopProducts = { products, expiresAt: performance.now() + SHOP_PRODUCTS_TTL_MS };
       return products;
@@ -48,12 +48,19 @@ export function getProducts(): Promise<Product[]> {
   return pendingShopProducts;
 }
 
-export async function getProductCatalogue(fields?: string) {
+export async function getProductCatalogue({
+  fields,
+  category,
+}: {
+  fields?: string;
+  category?: string;
+} = {}) {
   try {
     const query = {
       per_page: 100,
       status: "publish",
       ...(fields ? { _fields: fields } : {}),
+      ...(category ? { category } : {}),
     };
     const [firstPage, currency] = await Promise.all([
       woo.get("products", { ...query, page: 1 }),

@@ -1,6 +1,8 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import woo from "./woocommerce";
 import { getProductCatalogue } from "./get-products";
+import type { WooProduct } from "./woo-mapper";
 import { charmCategoryIds, isCharmProduct } from "./charm-products";
 import type { CharmCategory } from "./charm-products";
 import { parseCharmArtwork } from "./charm-artwork";
@@ -8,6 +10,24 @@ import { toToman } from "./commerce-types";
 import { twoColorOptions } from "./product-variations";
 import type { Product } from "./types";
 import type { CharmData } from "@/components/custom-design/Charm";
+
+const CHARM_PRODUCT_FIELDS = [
+  "id",
+  "type",
+  "name",
+  "sku",
+  "images",
+  "categories",
+  "tags",
+  "price",
+  "prices",
+  "is_in_stock",
+  "stock_status",
+  "is_purchasable",
+  "purchasable",
+  "has_options",
+  "wings_charm_artwork",
+] satisfies Array<keyof WooProduct>;
 
 type WooVariation = {
   id: number;
@@ -19,6 +39,18 @@ type WooVariation = {
   wings_charm_artwork?: unknown;
   attributes: { name: string; slug?: string; option: string }[];
 };
+
+const CHARM_VARIATION_FIELDS = [
+  "id",
+  "status",
+  "price",
+  "stock_status",
+  "purchasable",
+  "image",
+  "wings_charm_artwork",
+  "attributes",
+] satisfies Array<keyof WooVariation>;
+
 async function pages<T>(
   path: string,
   params: Record<string, unknown> = {},
@@ -44,6 +76,7 @@ async function getCharmOptions(
   if (product.hasOptions) {
     const variations = (await pages<WooVariation>(
       `products/${product.id}/variations`,
+      { _fields: CHARM_VARIATION_FIELDS.join(",") },
     )).filter((item) => item.status === "publish");
     const colors = twoColorOptions(variations);
 
@@ -91,13 +124,19 @@ async function getCharmOptions(
   }];
 }
 
-export async function getCharms(): Promise<CharmData[]> {
+async function loadCharms(): Promise<CharmData[]> {
   try {
-    const [{ products, currency, middleCharmProductIds }, categories] = await Promise.all([
-      getProductCatalogue(),
-      pages<CharmCategory>("products/categories", { hide_empty: false }),
-    ]);
+    const categories = await pages<CharmCategory>("products/categories", {
+      hide_empty: false,
+      _fields: "id,name,slug,parent",
+    });
     const ids = charmCategoryIds(categories);
+    if (ids.size === 0) return [];
+
+    const { products, currency, middleCharmProductIds } = await getProductCatalogue({
+      category: [...ids].join(","),
+      fields: CHARM_PRODUCT_FIELDS.join(","),
+    });
     const charms = products.filter((product) => isCharmProduct(product, ids));
     const result: CharmData[] = [];
 
@@ -116,3 +155,16 @@ export async function getCharms(): Promise<CharmData[]> {
     throw new Error("دریافت چارم‌های فروشگاه انجام نشد؛ دوباره تلاش کنید.");
   }
 }
+
+let pendingCharms: Promise<CharmData[]> | undefined;
+
+export const getCharms = unstable_cache(
+  function loadSharedCharms() {
+    pendingCharms ??= loadCharms().finally(() => {
+      pendingCharms = undefined;
+    });
+    return pendingCharms;
+  },
+  ["wings-design-charms-v1"],
+  { revalidate: 60 },
+);

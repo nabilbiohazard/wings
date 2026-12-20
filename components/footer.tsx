@@ -21,6 +21,9 @@ const legalLinks = [
   { label: "شرایط ارسال", href: "/shipping" },
 ];
 
+const enamadCode = "KM9Q7Sdj79kllgsANk9JScZDSoqej3rp";
+const enamadQuery = `id=9364193&Code=${enamadCode}`;
+
 const focusClasses =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#92576b] focus-visible:ring-offset-4 focus-visible:ring-offset-[#ebe2d9]";
 
@@ -242,6 +245,26 @@ export function Footer() {
               ))}
             </ul>
           </nav>
+
+          <a
+            href={`https://trustseal.enamad.ir/?${enamadQuery}`}
+            target="_blank"
+            rel="noopener"
+            referrerPolicy="origin"
+            className={`inline-flex shrink-0 cursor-pointer rounded-sm ${focusClasses}`}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- The seal must load directly from eNAMAD with the site's origin. */}
+            <img
+              src={`https://trustseal.enamad.ir/logo.aspx?${enamadQuery}`}
+              alt="نماد اعتماد الکترونیکی"
+              referrerPolicy="origin"
+              {...{ code: enamadCode }}
+              loading="lazy"
+              width={80}
+              height={80}
+              className="size-20 object-contain"
+            />
+          </a>
 
           <a
             href="#"
