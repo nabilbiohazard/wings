@@ -16,6 +16,7 @@ const {
 } = require("../lib/charm-layout.ts");
 const { mapWooProduct } = require("../lib/woo-mapper.ts");
 const { toDesignProduct } = require("../lib/design-products.ts");
+const { isCharmCompatibleWithBase } = require("../lib/charm-products.ts");
 const Parser = require("php-parser");
 const layout = {
   version: 1,
@@ -85,6 +86,24 @@ test("WooCommerce decimal prices are converted only when the currency is rial", 
   }
 });
 
+test("the builder applies a base's hidden charms on top of middle-charm rules", () => {
+  const raw = { id: 88, wings_hidden_charm_product_ids: [12, 12, 15, 0, "22"] };
+  const first = toDesignProduct(mapWooProduct(raw, "IRT"), true);
+  const second = toDesignProduct(mapWooProduct({ id: 89 }, "IRT"), true);
+  const untagged = toDesignProduct(mapWooProduct({ id: 90 }, "IRT"));
+  const middle = { product_id: 12, middleCharm: true };
+  const variation = { product_id: 16, parentProductId: 15 };
+
+  assert.deepEqual(first.hiddenCharmProductIds, [12, 15]);
+  assert.equal(isCharmCompatibleWithBase(middle, first), false);
+  assert.equal(isCharmCompatibleWithBase(variation, first), false);
+  assert.equal(isCharmCompatibleWithBase({ product_id: 22 }, first), true);
+  assert.equal(isCharmCompatibleWithBase(middle, second), true);
+  assert.equal(isCharmCompatibleWithBase(variation, second), true);
+  assert.equal(isCharmCompatibleWithBase(middle, untagged), false);
+  assert.equal(isCharmCompatibleWithBase(variation, untagged), true);
+});
+
 test("malformed, duplicate, and out-of-range saved layouts are rejected", () => {
   for (const value of [
     null,
@@ -111,6 +130,11 @@ test("WordPress plugin PHP files parse successfully", () => {
   for (const file of ["wings-charm-anchor.php", "editor.php"])
     parser.parseCode(
       fs.readFileSync(`wordpress/wings-charm-anchor/${file}`, "utf8"),
+      file,
+    );
+  for (const file of ["wings-charm-visibility.php", "admin.php"])
+    parser.parseCode(
+      fs.readFileSync(`wordpress/wings-charm-visibility/${file}`, "utf8"),
       file,
     );
 });

@@ -16,6 +16,7 @@ export interface CharmData {
   keywords?: string[];
   attachment?: { x: number; y: number };
   product_id?: number;
+  parentProductId?: number;
   available?: boolean;
   middleCharm?: boolean;
   colorChoice?: { parentId: number; name: string; color: string };

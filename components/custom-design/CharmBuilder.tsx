@@ -37,6 +37,7 @@ import {
 import { useShop } from "../shop-provider";
 import styles from "./builder-studio.module.css";
 import { designRules } from "@/lib/design-rules";
+import { isCharmCompatibleWithBase } from "@/lib/charm-products";
 
 import { placementSlots, nearestSlot } from "@/lib/charm-layout";
 
@@ -116,7 +117,7 @@ export function CharmBuilder({
   );
   const excludesMiddleCharms = Boolean(selectedProduct && !selectedProduct.acceptsMiddleCharms);
   const compatibleCharms = paletteCharms.filter(
-    (charm) => charm.available !== false && (!excludesMiddleCharms || !charm.middleCharm),
+    (charm) => charm.available !== false && isCharmCompatibleWithBase(charm, selectedProduct),
   );
   const [step, setStep] = useState<StudioStep>(initialCharms.length ? 3 : 1);
   const [saveConfirmationOpen, setSaveConfirmationOpen] = useState(false);
@@ -228,8 +229,7 @@ export function CharmBuilder({
     if (!selectedProduct) return false;
     if (
       action.type === "add" &&
-      !selectedProduct.acceptsMiddleCharms &&
-      action.charm.middleCharm
+      !isCharmCompatibleWithBase(action.charm, selectedProduct)
     ) {
       setMessage("این چارم با محصول انتخابی سازگار نیست.");
       return false;

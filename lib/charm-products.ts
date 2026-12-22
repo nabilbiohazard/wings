@@ -1,4 +1,6 @@
 import type { Product } from "./types";
+import type { CharmData } from "../components/custom-design/Charm";
+import type { DesignProduct } from "./design-products";
 
 export type CharmCategory = {
   id: number;
@@ -8,6 +10,16 @@ export type CharmCategory = {
 };
 
 export type ProductTag = { name?: string; slug?: string };
+
+export function isCharmCompatibleWithBase(
+  charm: Pick<CharmData, "product_id" | "parentProductId" | "middleCharm">,
+  base: Pick<DesignProduct, "acceptsMiddleCharms" | "hiddenCharmProductIds"> | null,
+) {
+  if (!base) return true;
+  if (!base.acceptsMiddleCharms && charm.middleCharm) return false;
+  const productId = charm.parentProductId ?? charm.product_id;
+  return productId === undefined || !base.hiddenCharmProductIds?.includes(productId);
+}
 
 export function hasMiddleCharmTag(tags: ProductTag[] = []) {
   return tags.some(({ name, slug }) =>

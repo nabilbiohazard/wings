@@ -10,6 +10,7 @@ export type Category = "all" | string;
 export type Product = {
   charmLayout?: CharmLayout;
   charmArtwork?: CharmArtwork;
+  hiddenCharmProductIds?: number[];
 
   id: number;
 

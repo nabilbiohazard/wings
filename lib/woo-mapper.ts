@@ -21,6 +21,7 @@ function roundedPrice(value: NonNullable<WooPrice>, currency: string) {
 
 export interface WooProduct {
   wings_charm_artwork?: unknown;
+  wings_hidden_charm_product_ids?: unknown;
   meta_data?: { key: string; value: unknown }[];
   id: string | number;
   type?: string;
@@ -88,6 +89,11 @@ export function mapWooProduct(
       ?.value,
     images[0],
   );
+  const hiddenCharmProductIds = Array.isArray(product.wings_hidden_charm_product_ids)
+    ? Array.from(new Set(product.wings_hidden_charm_product_ids.filter(
+        (id): id is number => Number.isSafeInteger(id) && id > 0,
+      )))
+    : undefined;
 
   const priceSource = product.prices?.price ?? product.price ?? 0;
 
@@ -109,6 +115,7 @@ export function mapWooProduct(
   return {
     id: Number(product.id),
     charmLayout,
+    hiddenCharmProductIds,
     charmArtwork: parseCharmArtwork(product.wings_charm_artwork),
     type: product.type,
 

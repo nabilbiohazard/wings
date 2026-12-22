@@ -1,0 +1,38 @@
+.wings-charm-visibility .card {
+  max-width: 720px;
+}
+
+.wings-visibility-search:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-block: 16px;
+}
+
+.wings-visibility-charms {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid #c3c4c7;
+  padding: 8px 12px;
+}
+
+.wings-visibility-charm:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding-block: 4px;
+}
+
+.wings-visibility-charm + .wings-visibility-charm {
+  border-top: 1px solid #f0f0f1;
+}
+
+.wings-visibility-charm img {
+  object-fit: contain;
+}
+
+.wings-visibility-charm small {
+  color: #50575e;
+}

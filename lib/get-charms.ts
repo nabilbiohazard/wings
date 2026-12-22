@@ -88,6 +88,7 @@ async function getCharmOptions(
       return {
         id: `woo-${variation.id}`,
         product_id: variation.id,
+        parentProductId: product.id,
         middleCharm,
         name: `${product.name} · ${variation.attributes.map((item) => `${item.name}: ${item.option || "انتخاب نشده"}`).join("، ")}`,
         colorChoice: color ? { parentId: product.id, name: product.name, color } : undefined,
@@ -165,6 +166,6 @@ export const getCharms = unstable_cache(
     });
     return pendingCharms;
   },
-  ["wings-design-charms-v1"],
+  ["wings-design-charms-v2"],
   { revalidate: 60 },
 );

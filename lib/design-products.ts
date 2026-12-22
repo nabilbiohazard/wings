@@ -14,6 +14,7 @@ export type DesignProduct = Pick<
   | "isInStock"
   | "hasOptions"
   | "charmLayout"
+  | "hiddenCharmProductIds"
 > & { productImage?: string; acceptsMiddleCharms?: boolean };
 
 export function isCustomizable(
@@ -32,6 +33,7 @@ export function toDesignProduct(product: Product, acceptsMiddleCharms = false): 
   return {
     id: product.id,
     acceptsMiddleCharms,
+    hiddenCharmProductIds: product.hiddenCharmProductIds,
     charmLayout:
       rules.kind === "necklace" && layout?.maxCharms === 1
         ? { ...layout, maxCharms: layout.slots.length }
