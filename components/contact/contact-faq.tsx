@@ -1,4 +1,5 @@
 import { ArrowUpLeft, Plus } from "lucide-react";
+import { storeContact } from "@/config/contact";
 import styles from "./contact.module.css";
 
 const questions = [
@@ -20,7 +21,7 @@ const questions = [
   {
     question: "برای همکاری یا پیشنهاد چطور پیام بدهم؟",
     answer:
-      "در فرم همین صفحه، موضوع «همکاری و پیشنهاد» را انتخاب کن و ایده‌ات را بنویس. می‌توانی به hello@wingsgallery.ir هم ایمیل بزنی.",
+      `در فرم همین صفحه، موضوع «همکاری و پیشنهاد» را انتخاب کن و ایده‌ات را بنویس. می‌توانی به ${storeContact.email} هم ایمیل بزنی.`,
   },
 ];
 export function ContactFaq() {

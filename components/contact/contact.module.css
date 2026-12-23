@@ -208,68 +208,6 @@
 .channelList {
   margin-top: 28px;
 }
-.phoneRow {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding-block: 18px;
-  border-bottom: 1px solid #e6d8df;
-}
-.phoneRow > div {
-  min-width: 0;
-}
-.phoneRow strong {
-  font-size: 12px;
-  font-weight: 500;
-  color: #745060;
-}
-.phoneRow > div > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px 16px;
-  margin-top: 8px;
-}
-.phoneRow a {
-  font-size: 12px;
-  color: #95667e;
-}
-.phoneRow a:hover {
-  color: #49313e;
-}
-.phoneRow small {
-  display: block;
-  font-size: 8px;
-  color: #b39aa7;
-  margin-top: 6px;
-}
-.socialLinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 20px;
-}
-.socialLinks a {
-  display: inline-flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 44px;
-  padding: 9px 10px;
-  border: 1px solid #e0cbd6;
-  border-radius: 12px;
-  color: #986b82;
-  background: #fffcfa;
-  font-size: 10px;
-}
-.socialLinks a:hover {
-  background: #efdee6;
-}
-.sampleNote {
-  margin-top: 8px;
-  color: #b098a5;
-  font-size: 8px;
-}
 .channel {
   display: flex;
   align-items: center;
@@ -306,11 +244,22 @@
   overflow-wrap: anywhere;
   text-align: right;
 }
+.channelValue {
+  color: #69505e;
+  font-size: 14px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.addressChannel {
+  align-items: flex-start;
+  font-style: normal;
+}
 .channel > svg {
   color: #b38a9e;
   flex-shrink: 0;
 }
-.channel:hover .channelIcon {
+a.channel:hover .channelIcon {
   background: #ead8e1;
 }
 .orderNote {

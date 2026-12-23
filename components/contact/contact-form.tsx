@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { ArrowUpLeft, Check, LoaderCircle, Mail, Send } from "lucide-react";
+import { storeContact } from "@/config/contact";
 import styles from "./contact.module.css";
 
 export function ContactForm() {
@@ -175,7 +176,7 @@ export function ContactForm() {
             </fieldset>
             {error && (
               <p role="alert" className={styles.formError}>
-                {error} <a href="mailto:hello@wingsgallery.ir">ارسال ایمیل</a>
+                {error} <a href={`mailto:${storeContact.email}`}>ارسال ایمیل</a>
               </p>
             )}
             <div className={styles.formBottom}>

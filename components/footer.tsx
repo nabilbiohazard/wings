@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { storeContact } from "@/config/contact";
 import { BuildYourOwnLink } from "./build-your-own-link";
 import { FooterDesignPromo } from "./footer-design-promo";
 import { Wordmark } from "./wordmark";
@@ -26,6 +27,9 @@ const enamadQuery = `id=9364193&Code=${enamadCode}`;
 
 const focusClasses =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#92576b] focus-visible:ring-offset-4 focus-visible:ring-offset-[#ebe2d9]";
+
+const contactLinkClasses =
+  `inline-block max-w-full rounded-sm underline decoration-[#69585e]/30 underline-offset-4 transition-colors hover:text-[#92576b] ${focusClasses}`;
 
 function ArrowIcon({ className = "" }: { className?: string }) {
   return (
@@ -209,13 +213,25 @@ export function Footer() {
               <ArrowIcon className="transition-transform motion-safe:group-hover:-translate-x-1" />
             </Link>
 
-            <a
-              href="mailto:hello@wingsgallery.ir"
-              dir="ltr"
-              className={`mt-3 inline-flex min-h-11 max-w-full items-center rounded-sm py-2 text-sm text-[#69585e] underline decoration-[#69585e]/30 underline-offset-4 transition-colors hover:text-[#92576b] ${focusClasses}`}
-            >
-              <span className="break-all">hello@wingsgallery.ir</span>
-            </a>
+            <address className="mt-4 space-y-2 text-sm leading-7 text-[#69585e] not-italic">
+              <p>نشانی {storeContact.address}</p>
+              <p>کد پستی <bdi dir="ltr">{storeContact.postalCode}</bdi></p>
+              <p>
+                تلفن ثابت{" "}
+                <a href={storeContact.phoneHref} dir="ltr" className={contactLinkClasses}>
+                  {storeContact.phone}
+                </a>
+              </p>
+              <p>
+                <a
+                  href={`mailto:${storeContact.email}`}
+                  dir="ltr"
+                  className={`break-all ${contactLinkClasses}`}
+                >
+                  {storeContact.email}
+                </a>
+              </p>
+            </address>
           </div>
         </div>
 
@@ -259,7 +275,7 @@ export function Footer() {
               alt="نماد اعتماد الکترونیکی"
               referrerPolicy="origin"
               {...{ code: enamadCode }}
-              loading="lazy"
+              loading="eager"
               width={80}
               height={80}
               className="size-20 object-contain"

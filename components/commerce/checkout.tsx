@@ -193,6 +193,9 @@ export function Checkout() {
                   : "مبلغ کارت‌به‌کارت را به شمارهٔ کارت زیر واریز کنید و رسید را در واتس‌اپ بفرستید."}
                 {hasDesign && " برای هماهنگی چیدمان چارم‌ها، تصویر طرح را هم بفرستید."}
               </p>
+              <Link href="/terms" className="inline-block text-sm text-[#79465a] underline underline-offset-4">
+                قوانین و مقررات خرید
+              </Link>
               <dl className="space-y-2 rounded-xl bg-[#faf5f3] p-4 text-sm">
                 <div className="flex flex-wrap justify-between gap-2">
                   <dt>شماره کارت</dt>
