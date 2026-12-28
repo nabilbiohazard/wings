@@ -8,6 +8,7 @@ const shopLinks = [
   { label: "فروشگاه", href: "/#new-arrivals" },
   { label: "کالکشن‌ها", href: "/#collections" },
   { label: "خودت بساز", href: "/#build-your-own" },
+  { label: "پیگیری سفارش", href: "/track-order" },
 ];
 
 const companyLinks = [

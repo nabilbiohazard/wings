@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Wings Commerce
  * Description: Private Next.js bridge for WooCommerce customer accounts, orders, and online checkout.
- * Version: 1.4.8
+ * Version: 1.4.10
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
  */
@@ -11,7 +11,7 @@ require_once __DIR__ . '/designs.php';
 require_once __DIR__ . '/charm-layouts.php';
 
 final class Wings_Commerce {
-    const VERSION = '1.4.8';
+    const VERSION = '1.4.10';
     private static $uid = 0;
     private static $session_key = '';
     private static $checkout_owner = '';
@@ -181,6 +181,7 @@ final class Wings_Commerce {
         if (!class_exists('WooCommerce')) return new WP_Error('wings_woo', 'ووکامرس فعال نیست.', array('status' => 503));
         if (get_option('wings_schema') !== self::VERSION) self::install();
         $path = $request->get_route();
+        if ($path === '/wings/v1/orders/track') return true;
         if (preg_match('#/auth/(options|login|register|forgot-password|reset-password|request|verify)$#', $path) || preg_match('#/products/\d+/variations$#', $path) || preg_match('#/designs/(prepare|catalogue)$#', $path) || substr($path, -10) === '/locations') return true;
         $token = (string) $request->get_header('X-Wings-Session');
         $online = preg_match('#^/wings/v1/checkout/online/(quote|order|status)$#', $path);
@@ -210,7 +211,7 @@ final class Wings_Commerce {
             '/auth/phone/request' => 'POST', '/auth/phone/verify' => 'POST',
             '/auth/request' => 'POST', '/auth/verify' => 'POST', '/auth/logout' => 'POST',
             '/me' => 'GET,PATCH', '/addresses' => 'GET,POST', '/addresses/(?P<id>[a-f0-9-]{36})' => 'PATCH,DELETE',
-            '/cart' => 'GET,PUT', '/orders' => 'GET', '/orders/(?P<id>\d+)' => 'GET',
+            '/cart' => 'GET,PUT', '/orders' => 'GET', '/orders/track' => 'POST', '/orders/(?P<id>\d+)' => 'GET',
             '/orders/(?P<id>\d+)/cancel' => 'POST', '/checkout/quote' => 'POST', '/checkout/order' => 'POST',
             '/checkout/online/quote' => 'POST', '/checkout/online/order' => 'POST', '/checkout/online/status' => 'POST',
             '/locations' => 'GET', '/products/(?P<id>\d+)/variations' => 'GET',
@@ -246,6 +247,7 @@ final class Wings_Commerce {
                 case 'addresses': $result = self::addresses($body, $request->get_method()); break;
                 case 'cart': $result = self::cart_data($body, $request->get_method()); break;
                 case 'orders': $result = self::orders($request); break;
+                case 'orders/track': $result = self::track_order($body, $request); break;
                 case 'locations': $result = array('states' => WC()->countries->get_states('IR')); break;
                 case 'designs/catalogue': $result = Wings_Designs::prices(); break;
                 case 'designs/prepare':
@@ -300,12 +302,16 @@ final class Wings_Commerce {
     private static function digits($value) {
         return strtr($value, array('۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9'));
     }
-    private static function phone($value) {
-        if (!is_string($value)) self::error('شماره موبایل معتبر وارد کنید.');
+    private static function normalized_phone($value) {
+        if (!is_string($value)) return null;
         $phone = self::digits($value);
         $phone = preg_replace('/[\s()\-]/', '', $phone);
         $phone = preg_replace('/^(?:\+98|0098|98)(?=9)/', '0', $phone);
-        if (!preg_match('/^09\d{9}$/', $phone)) self::error('شماره موبایل معتبر وارد کنید.');
+        return preg_match('/^09\d{9}$/', $phone) ? $phone : null;
+    }
+    private static function phone($value) {
+        $phone = self::normalized_phone($value);
+        if ($phone === null) self::error('شماره موبایل معتبر وارد کنید.');
         return $phone;
     }
     private static function client($request) {
@@ -937,6 +943,7 @@ final class Wings_Commerce {
             self::put($idem_key, array('quote' => $quote_id, 'order_id' => $order_id, 'phase' => 'complete',
                 'payment_total' => wc_format_decimal($data['totals']['total'], wc_get_price_decimals()),
                 'payment_currency' => $data['totals']['currency']), 30 * DAY_IN_SECONDS);
+            self::schedule_order_receipt($order_id, 1);
             self::remove($quote_key);
             return self::online_result(self::get($idem_key), true);
         }
@@ -959,6 +966,58 @@ final class Wings_Commerce {
         WC()->cart->empty_cart();
         self::remove($quote_key);
         return array('order' => self::order_data($order));
+    }
+    private static function schedule_order_receipt($order_id, $attempt) {
+        $time = time() + ($attempt - 1) * 60;
+        $args = array((int) $order_id, $attempt);
+        try {
+            if (WC()->queue()->schedule_single($time, 'wings_send_order_receipt', $args, 'wings-commerce')) return;
+        } catch (Throwable $error) {
+            // Fall back to the WordPress scheduler if the WooCommerce queue is unavailable.
+        }
+        if (!wp_schedule_single_event($time, 'wings_send_order_receipt', $args)) {
+            wc_get_logger()->error('Could not schedule the Wings order receipt.', array('source' => 'wings-commerce', 'order_id' => $order_id));
+        }
+    }
+    public static function send_order_receipt($order_id, $attempt) {
+        self::lock('receipt:' . (int) $order_id, function() use ($order_id, $attempt) {
+            $order = wc_get_order($order_id);
+            if (!$order || $order->get_meta('_wings_online_checkout') !== 'yes' || $order->get_meta('_wings_receipt_sent')) return;
+            $email = $order->get_billing_email();
+            if (!is_email($email)) return;
+
+            $number = self::text((string) $order->get_order_number());
+            $lines = array('سفارش شما در وینگز ثبت شد.', '', 'شماره سفارش: ' . $number, '', 'اقلام سفارش:');
+            foreach ($order->get_items() as $item) {
+                $details = array();
+                foreach ($item->get_formatted_meta_data() as $meta) {
+                    $details[] = wp_strip_all_tags($meta->display_key, true) . ': ' . wp_strip_all_tags($meta->display_value, true);
+                }
+                $name = wp_strip_all_tags($item->get_name(), true);
+                if ($details) $name .= ' (' . implode('، ', $details) . ')';
+                $lines[] = '• ' . $name . ' × ' . $item->get_quantity();
+            }
+            $return_url = (string) $order->get_meta('_wings_checkout_return');
+            if (substr($return_url, -9) === '/checkout') {
+                $lines[] = '';
+                $lines[] = 'برای دیدن وضعیت سفارش، شماره سفارش و ایمیل یا شماره موبایل ثبت‌شده را در صفحه پیگیری وارد کنید.';
+                $lines[] = substr($return_url, 0, -9) . '/track-order';
+            }
+
+            try {
+                $sent = wp_mail($email, 'رسید ثبت سفارش وینگز ' . $number, implode("\n", $lines));
+            } catch (Throwable $error) {
+                $sent = false;
+            }
+            if ($sent) {
+                $order->update_meta_data('_wings_receipt_sent', 'yes');
+                $order->save_meta_data();
+            } elseif ($attempt < 3) {
+                self::schedule_order_receipt($order_id, $attempt + 1);
+            } else {
+                $order->add_order_note('ارسال ایمیل رسید سفارش پس از سه تلاش انجام نشد.');
+            }
+        });
     }
     private static function sep_payment_form($order, $gateway) {
         $token = $order->get_meta('_fardara_sep_token');
@@ -1105,6 +1164,28 @@ final class Wings_Commerce {
         }
         return $data;
     }
+    private static function track_order($body, $request) {
+        self::limit('tracking-client:' . self::client($request), 120, 600);
+        $number = ltrim(self::digits(self::text($body['number'] ?? '', 100)), '# ');
+        if ($number === '') self::error('شمارهٔ سفارش را وارد کنید.');
+        $contact = $body['contact'] ?? $body['email'] ?? '';
+        $contact = is_string($contact) && strlen($contact) <= 100 ? trim($contact) : '';
+        $by_email = is_email($contact);
+        $contact = $by_email ? strtolower($contact) : self::normalized_phone($contact);
+        if ($contact === null) self::error('ایمیل یا شمارهٔ موبایل معتبر وارد کنید.');
+        $id = apply_filters('woocommerce_shortcode_order_tracking_order_id', $number);
+        $id = ctype_digit((string) $id) ? (int) $id : 0;
+        if ($id > 0) self::limit('tracking-order:' . $id, 12, 600);
+        $order = $id > 0 ? wc_get_order($id) : false;
+        if (!$order || $order->get_type() !== 'shop_order' ||
+            ($order->get_meta('_wings_online_checkout') !== 'yes' && $order->get_created_via() !== 'wings') ||
+            $order->has_status(array('auto-draft', 'checkout-draft', 'trash'))) {
+            self::error('سفارشی با این مشخصات پیدا نشد.', 404);
+        }
+        $billing_contact = $by_email ? strtolower($order->get_billing_email()) : self::normalized_phone($order->get_billing_phone());
+        if (!hash_equals($billing_contact ?? '', $contact)) self::error('سفارشی با این مشخصات پیدا نشد.', 404);
+        return array('number' => $order->get_order_number(), 'status_label' => wc_get_order_status_name($order->get_status()));
+    }
     private static function orders($request) {
         $page = max(1, min(10000, (int) $request->get_param('page')));
         $result = wc_get_orders(array('customer_id' => self::$uid, 'type' => 'shop_order', 'limit' => 10, 'page' => $page, 'paginate' => true, 'orderby' => 'date', 'order' => 'DESC'));
@@ -1127,6 +1208,7 @@ final class Wings_Commerce {
 register_activation_hook(__FILE__, array('Wings_Commerce', 'install'));
 register_deactivation_hook(__FILE__, function() { wp_clear_scheduled_hook('wings_cleanup'); });
 add_action('wings_cleanup', array('Wings_Commerce', 'cleanup'));
+add_action('wings_send_order_receipt', array('Wings_Commerce', 'send_order_receipt'), 10, 2);
 add_action('rest_api_init', array('Wings_Commerce', 'routes'));
 add_action('admin_menu', array('Wings_Commerce', 'admin_menu'));
 add_filter('woocommerce_available_payment_gateways', array('Wings_Commerce', 'pay_gateways'), 100);

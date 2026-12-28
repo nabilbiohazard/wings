@@ -1,6 +1,39 @@
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+test("a guest tracks a saved order with either checkout contact", async ({ page }) => {
+  const phone = "۰۹۱۲۳۴۵۶۷۸۹";
+  await page.route("**/api/commerce/orders/track", (route) => {
+    expect(route.request().method()).toBe("POST");
+    const body = route.request().postDataJSON();
+    expect(body.number).toBe("1001");
+    if (!["buyer@example.com", phone].includes(body.contact)) {
+      return route.fulfill({ status: 404, json: { message: "سفارشی با این مشخصات پیدا نشد." } });
+    }
+    return route.fulfill({ json: { number: "1001", status_label: "در حال انجام" } });
+  });
+
+  await page.goto("/track-order");
+  const tracking = page.getByRole("region", { name: "پیگیری سفارش" });
+  await tracking.getByLabel("شمارهٔ سفارش").fill("۱۰۰۱");
+  const contact = tracking.getByLabel("ایمیل یا شمارهٔ موبایل ثبت سفارش");
+  await contact.fill("wrong@example.com");
+  const submit = tracking.getByRole("button", { name: "مشاهدهٔ وضعیت سفارش" });
+  await submit.click();
+  await expect(tracking.getByRole("alert")).toHaveText("سفارشی با این مشخصات پیدا نشد.");
+
+  await contact.fill("buyer@example.com");
+  await submit.click();
+  await expect(tracking.getByRole("status")).toContainText("در حال انجام");
+  await expect(tracking.getByRole("status")).toContainText("1001");
+
+  await contact.fill(phone);
+  await expect(tracking.getByRole("status")).toHaveCount(0);
+  await submit.click();
+  await expect(tracking.getByRole("status")).toContainText("1001");
+  await expect(page).toHaveURL(/\/track-order$/);
+});
+
 test("an empty guest checkout shows a link back to the shop", async ({
   page,
 }) => {

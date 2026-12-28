@@ -26,6 +26,7 @@ const allowed: Record<string, string[]> = {
   me: ["GET", "PATCH"],
   addresses: ["GET", "POST"],
   orders: ["GET"],
+  "orders/track": ["POST"],
   "checkout/quote": ["POST"],
   "checkout/order": ["POST"],
   "checkout/online/quote": ["POST"],
@@ -64,6 +65,7 @@ async function handle(request: Request, context: Context) {
     const authenticated =
       !path.startsWith("products/") &&
       !path.startsWith("designs/") &&
+      path !== "orders/track" &&
       path !== "locations";
 
     if (previewLogin && authenticated) {
@@ -216,7 +218,7 @@ async function handle(request: Request, context: Context) {
     const body =
       method === "GET" || method === "DELETE"
         ? undefined
-        : await readBody(request, 524288);
+        : await readBody(request, path === "orders/track" ? 2048 : 524288);
     if (onlineCheckout && !/^[a-f0-9]{64}$/.test(jar.get(checkoutCookie)?.value ?? ""))
       jar.set(checkoutCookie, randomBytes(32).toString("hex"), {
         ...cookieOptions,

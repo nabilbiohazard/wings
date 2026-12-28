@@ -78,7 +78,10 @@ function check_password_reset_key($key, $login) {
     return $user && ($GLOBALS['reset_keys'][$user->ID] ?? '') === $key ? $user : new WP_Error('bad_key');
 }
 function reset_password($user, $password) { wp_set_password($password, $user->ID); }
-function wp_mail($email, $subject, $body) { $GLOBALS['mail'][] = array('email' => $email, 'body' => $body); return true; }
+function wp_mail($email, $subject, $body) {
+    $GLOBALS['mail'][] = array('email' => $email, 'subject' => $subject, 'body' => $body);
+    return empty($GLOBALS['mail_failure']);
+}
 function get_user_meta($id, $key, $single = true) { return $GLOBALS['meta'][$id][$key] ?? ''; }
 function update_user_meta($id, $key, $value) { $GLOBALS['meta'][$id][$key] = $value; return true; }
 function is_wp_error($v) { return $v instanceof WP_Error; }
@@ -173,6 +176,8 @@ class FakeOrder {
     function get_id(){return $this->id;} function save(){return $this->id;} function update_meta_data($key,$value){$this->values[$key]=$value;}
     function get_date_created(){return new FakeDate();} function get_items(){return $this->values['items'] ?? array(new FakeItem());}
     function get_address($type){return $this->values['shipping'] ?? array();}
+    function get_billing_email(){return $this->values['billing']['email'] ?? '';}
+    function get_billing_phone(){return $this->values['billing']['phone'] ?? '';}
     function has_status($status){return in_array($this->values['status'] ?? 'pending',(array)$status,true);}
     function update_status($status,$note=''){$this->values['status']=$status;}
     function is_paid(){return $this->has_status(array('processing','completed'));}
@@ -196,7 +201,8 @@ class FakeItem {
     function add_meta_data($key,$value,$unique=true){$this->meta[$key]=$value;}
     function get_formatted_meta_data(){return array();} function get_product(){return $GLOBALS['products'][10];}
     function get_id(){return 1;} function get_product_id(){return $this->line['data']->get_id() ?? 10;} function get_variation_id(){return 0;}
-    function get_name(){return 'گردنبند پروانه';} function get_quantity(){return 1;} function get_total(){return (string)$GLOBALS['server_price'];}
+    function get_name(){return isset($this->line['data']) ? $this->line['data']->get_name() : 'گردنبند پروانه';}
+    function get_quantity(){return $this->line['quantity'] ?? 1;} function get_total(){return (string)$GLOBALS['server_price'];}
 }
 function wp_get_attachment_image_url($id=0){return $id ? 'https://store.example/images/'.$id.'.png' : '';}
 function wc_get_order_status_name($status){return $status;}
@@ -293,12 +299,19 @@ class FakeGatewayRegistry {
     }
     function get_available_payment_gateways() {return $this->payment_gateways();}
 }
+class FakeOrderQueue {
+    function schedule_single($time, $hook, $args, $group) {
+        $GLOBALS['order_jobs'][] = array('hook' => $hook, 'args' => $args, 'group' => $group);
+        return count($GLOBALS['order_jobs']);
+    }
+}
 class FakeWoo {
     public $countries;public $session;public $cart;public $customer;
     private $shipping;
     function __construct(){$this->countries=new FakeCountries();$this->session=new FakeSession();$this->cart=new FakeCart();$this->shipping=new FakeShipping();}
     function shipping(){return $this->shipping;}function checkout(){return new FakeCheckout();}
     function payment_gateways(){return new FakeGatewayRegistry();}
+    function queue(){return new FakeOrderQueue();}
 }
 $GLOBALS['wpdb']=new FakeDB(); $GLOBALS['users']=array(); $GLOBALS['meta']=array(); $GLOBALS['uuid_counter']=0;
 $GLOBALS['sms']=array(); $GLOBALS['sms_result']=array('RetStatus'=>1,'Value'=>'123456789012');
@@ -689,5 +702,55 @@ $sepOrder->payment_complete();
 $paidSep = call_route('checkout/online/order','POST',$sepRequest,$accountToken);
 check($paidSep->data['order']['paid'] && !$paidSep->data['order']['payment_retry'] && $paidSep->data['order']['payment_form']===null && count($GLOBALS['sep_calls'])===4,
     'A paid order cannot start another Bankiti payment');
+
+unset($GLOBALS['sep_enabled']);
+$GLOBALS['options']['wings_storefront_url'] = 'https://wings.example.test';
+$receiptGuest = str_repeat('d', 64);
+$receiptInput = $onlineInput;
+$receiptInput['email'] = 'guest-receipt@example.com';
+$receiptInput['items'] = array(array('id'=>10,'quantity'=>2),array('id'=>50,'quantity'=>1));
+$receiptQuote = call_route('checkout/online/quote','POST',$receiptInput,'',WINGS_BRIDGE_SECRET,$receiptGuest);
+$receiptRequest = array('quote_id'=>$receiptQuote->data['id']);
+$jobsBefore = count($GLOBALS['order_jobs']);
+$receiptResult = call_route('checkout/online/order','POST',$receiptRequest,'',WINGS_BRIDGE_SECRET,$receiptGuest);
+$receiptOrder = $GLOBALS['orders'][$GLOBALS['order_counter']];
+$receiptJob = $GLOBALS['order_jobs'][$jobsBefore];
+check(status($receiptResult)===200 && $receiptJob['hook']==='wings_send_order_receipt' && $receiptJob['args']===array($receiptOrder->get_id(),1),
+    'A guest order queues its email receipt before browser payment');
+call_route('checkout/online/order','POST',$receiptRequest,'',WINGS_BRIDGE_SECRET,$receiptGuest);
+check(count($GLOBALS['order_jobs'])===$jobsBefore+1, 'Replaying checkout does not enqueue a duplicate receipt');
+
+$GLOBALS['mail_failure'] = true;
+do_action($receiptJob['hook'], ...$receiptJob['args']);
+$retryJob = $GLOBALS['order_jobs'][$jobsBefore+1];
+check(!$receiptOrder->get_meta('_wings_receipt_sent') && $retryJob['args']===array($receiptOrder->get_id(),2), 'A failed email is retried in the queue without affecting payment');
+unset($GLOBALS['mail_failure']);
+do_action($retryJob['hook'], ...$retryJob['args']);
+$mail = end($GLOBALS['mail']);
+$receiptNumber = $receiptOrder->get_order_number();
+check($mail['email']===$receiptInput['email'] && strpos($mail['subject'], $receiptNumber)!==false &&
+    strpos($mail['body'], 'شماره سفارش: '.$receiptNumber)!==false && strpos($mail['body'], 'گردنبند پروانه × 2')!==false &&
+    strpos($mail['body'], 'لباس زنانه × 1')!==false && strpos($mail['body'], 'https://wings.example.test/track-order')!==false,
+    'The receipt emailed to the buyer contains the order number, all items with quantities and the tracking link');
+$mailCount = count($GLOBALS['mail']);
+do_action($receiptJob['hook'], ...$receiptJob['args']);
+check(count($GLOBALS['mail'])===$mailCount, 'A second execution does not resend a successfully sent receipt');
+
+$persianNumber = strtr($receiptNumber, array('0'=>'۰','1'=>'۱','2'=>'۲','3'=>'۳','4'=>'۴','5'=>'۵','6'=>'۶','7'=>'۷','8'=>'۸','9'=>'۹'));
+$trackInput = array('number'=>'#'.$persianNumber, 'email'=>strtoupper($receiptInput['email']));
+$tracked = call_route('orders/track','POST',$trackInput);
+check(status($tracked)===200 && $tracked->data===array('number'=>$receiptNumber,'status_label'=>'pending'),
+    'A guest can track with Persian digits and the checkout email, without seeing personal order data');
+$receiptOrder->payment_complete();
+$trackedPaid = call_route('orders/track','POST',$trackInput);
+check($trackedPaid->data['status_label']==='processing', 'Tracking displays the current WooCommerce order status');
+$wrongEmail = call_route('orders/track','POST',array_merge($trackInput,array('email'=>'wrong@example.com')));
+$missingOrder = call_route('orders/track','POST',array_merge($trackInput,array('number'=>'99999999')));
+$byPhone = call_route('orders/track','POST',array('number'=>$receiptNumber,'contact'=>'+۹۸ (۹۱۲) ۳۴۵-۶۷۸۹'));
+check(status($byPhone)===200 && $byPhone->data===$trackedPaid->data, 'A guest can track with the billing mobile in international format and Persian digits');
+$wrongPhone = call_route('orders/track','POST',array('number'=>$receiptNumber,'contact'=>'09123456780'));
+check(status($wrongEmail)===404 && status($missingOrder)===404 && status($wrongPhone)===404 &&
+    $wrongEmail->message===$missingOrder->message && $wrongPhone->message===$missingOrder->message,
+    'Tracking hides whether an order with mismatched contact details exists');
 
 echo "\n".$passed." total WordPress checks passed.\n";
