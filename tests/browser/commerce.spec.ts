@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-test("a guest tracks a saved order with either checkout contact", async ({ page }) => {
+test("a guest opens order tracking from the navigation and uses either checkout contact", async ({ page, isMobile }) => {
   const phone = "۰۹۱۲۳۴۵۶۷۸۹";
   await page.route("**/api/commerce/orders/track", (route) => {
     expect(route.request().method()).toBe("POST");
@@ -13,7 +13,10 @@ test("a guest tracks a saved order with either checkout contact", async ({ page 
     return route.fulfill({ json: { number: "1001", status_label: "در حال انجام" } });
   });
 
-  await page.goto("/track-order");
+  await page.goto("/cart");
+  if (isMobile) await page.getByRole("button", { name: "منو", exact: true }).click();
+  await page.getByRole("navigation", { name: "منوی اصلی" }).getByRole("link", { name: "پیگیری سفارش" }).click();
+  await expect(page).toHaveURL(/\/track-order$/);
   const tracking = page.getByRole("region", { name: "پیگیری سفارش" });
   await tracking.getByLabel("شمارهٔ سفارش").fill("۱۰۰۱");
   const contact = tracking.getByLabel("ایمیل یا شمارهٔ موبایل ثبت سفارش");
@@ -594,6 +597,10 @@ test("guest checkout preserves a custom design and pays after a WooCommerce quot
       payment_form: startPayment && !paid ? { action: gateway, token: paymentToken } : null,
       payment_retry: !paid,
       status_label: paid ? "در حال انجام" : "در انتظار پرداخت",
+      items: paid ? [
+        { id: 1, name: saved.product.name, quantity: 1 },
+        { id: 2, name: "Clover", quantity: 2 },
+      ] : undefined,
       paid,
     },
   });
@@ -601,9 +608,10 @@ test("guest checkout preserves a custom design and pays after a WooCommerce quot
     expect(route.request().postDataJSON()).toEqual({ quote_id: quoteId });
     return route.fulfill({ json: reply(true) });
   });
-  await page.route("**/api/commerce/checkout/online/status", (route) =>
-    route.fulfill({ json: reply() }),
-  );
+  await page.route("**/api/commerce/checkout/online/status", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ quote_id: quoteId });
+    return route.fulfill({ json: reply() });
+  });
   await page.route(gateway, (route) => {
     const request = route.request();
     expect(request.method()).toBe("POST");
@@ -662,14 +670,23 @@ test("guest checkout preserves a custom design and pays after a WooCommerce quot
   await expect(page).toHaveURL(gateway);
   expect(gatewayPosts).toBe(1);
 
+  const receiptPath = `/checkout/success#${quoteId}`;
+  await page.goto(receiptPath);
+  await expect(page.getByText("پرداخت این سفارش هنوز تأیید نشده است.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "پرداخت موفقیت‌آمیز بود" })).toHaveCount(0);
+
   await page.goto("/checkout");
   await page.getByRole("button", { name: "ادامهٔ پرداخت" }).click();
   await expect(page).toHaveURL(gateway);
   expect(gatewayPosts).toBe(2);
   paid = true;
+  await page.goto(receiptPath);
+  const receipt = page.getByRole("region", { name: "پرداخت موفقیت‌آمیز بود" });
+  await expect(receipt.getByText("1001", { exact: true })).toBeVisible();
+  await expect(receipt.getByText(saved.product.name, { exact: true })).toBeVisible();
+  await expect(receipt.getByRole("listitem").filter({ hasText: "Clover" })).toContainText("تعداد ۲");
+  await expect(receipt.getByRole("link", { name: "پیگیری سفارش" })).toHaveAttribute("href", "/track-order");
   await page.goto("/checkout");
-  await expect(page.getByText("پرداخت سفارش تأیید شد.")).toBeVisible();
-  await page.getByRole("button", { name: "بازگشت به خرید" }).click();
   await expect(page.getByText("سبد خرید شما خالی است.")).toBeVisible();
 });
 

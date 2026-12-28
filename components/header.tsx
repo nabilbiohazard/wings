@@ -15,6 +15,7 @@ import { useSavedDesigns } from "@/lib/saved-designs";
 const links = [
   { name: "وینگز", href: "/" },
   { name: "فروشگاه", href: "/shop" },
+  { name: "پیگیری سفارش", href: "/track-order" },
   { name: "خودت بساز", href: "/custom-design" },
   { name: "کالکشن‌ها", href: "/collections" },
   { name: "درباره ما", href: "/about" },
@@ -420,6 +421,7 @@ export function Header() {
           ======================== */}
 
           <nav
+            aria-label="منوی اصلی"
             className="
               hidden h-13.5
               items-center justify-center
@@ -550,7 +552,7 @@ export function Header() {
 
           {/* LINKS */}
 
-          <nav className="flex flex-1 flex-col justify-center">
+          <nav aria-label="منوی اصلی" className="flex flex-1 flex-col justify-center">
             {links.map((link, index) => {
               const active = isActive(link.href);
 

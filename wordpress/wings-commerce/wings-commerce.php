@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Wings Commerce
  * Description: Private Next.js bridge for WooCommerce customer accounts, orders, and online checkout.
- * Version: 1.4.10
+ * Version: 1.4.11
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
  */
@@ -11,7 +11,7 @@ require_once __DIR__ . '/designs.php';
 require_once __DIR__ . '/charm-layouts.php';
 
 final class Wings_Commerce {
-    const VERSION = '1.4.10';
+    const VERSION = '1.4.11';
     private static $uid = 0;
     private static $session_key = '';
     private static $checkout_owner = '';
@@ -979,6 +979,19 @@ final class Wings_Commerce {
             wc_get_logger()->error('Could not schedule the Wings order receipt.', array('source' => 'wings-commerce', 'order_id' => $order_id));
         }
     }
+    private static function receipt_items($order) {
+        $items = array();
+        foreach ($order->get_items() as $item) {
+            $details = array();
+            foreach ($item->get_formatted_meta_data() as $meta) {
+                $details[] = wp_strip_all_tags($meta->display_key, true) . ': ' . wp_strip_all_tags($meta->display_value, true);
+            }
+            $name = wp_strip_all_tags($item->get_name(), true);
+            if ($details) $name .= ' (' . implode('، ', $details) . ')';
+            $items[] = array('id' => $item->get_id(), 'name' => $name, 'quantity' => $item->get_quantity());
+        }
+        return $items;
+    }
     public static function send_order_receipt($order_id, $attempt) {
         self::lock('receipt:' . (int) $order_id, function() use ($order_id, $attempt) {
             $order = wc_get_order($order_id);
@@ -988,15 +1001,7 @@ final class Wings_Commerce {
 
             $number = self::text((string) $order->get_order_number());
             $lines = array('سفارش شما در وینگز ثبت شد.', '', 'شماره سفارش: ' . $number, '', 'اقلام سفارش:');
-            foreach ($order->get_items() as $item) {
-                $details = array();
-                foreach ($item->get_formatted_meta_data() as $meta) {
-                    $details[] = wp_strip_all_tags($meta->display_key, true) . ': ' . wp_strip_all_tags($meta->display_value, true);
-                }
-                $name = wp_strip_all_tags($item->get_name(), true);
-                if ($details) $name .= ' (' . implode('، ', $details) . ')';
-                $lines[] = '• ' . $name . ' × ' . $item->get_quantity();
-            }
+            foreach (self::receipt_items($order) as $item) $lines[] = '• ' . $item['name'] . ' × ' . $item['quantity'];
             $return_url = (string) $order->get_meta('_wings_checkout_return');
             if (substr($return_url, -9) === '/checkout') {
                 $lines[] = '';
@@ -1102,10 +1107,13 @@ final class Wings_Commerce {
                 }
             }
         }
-        return array('pending' => false, 'order' => array(
+        $paid = $order->is_paid();
+        $result = array(
             'number' => $order->get_order_number(), 'status_label' => wc_get_order_status_name($order->get_status()),
-            'paid' => $order->is_paid(), 'payment_url' => $url, 'payment_form' => $form, 'payment_retry' => $retry,
-        ));
+            'paid' => $paid, 'payment_url' => $url, 'payment_form' => $form, 'payment_retry' => $retry,
+        );
+        if ($paid) $result['items'] = self::receipt_items($order);
+        return array('pending' => false, 'order' => $result);
     }
     private static function online_gateways($gateways) {
         return array_filter($gateways, function($gateway) {
@@ -1134,9 +1142,37 @@ final class Wings_Commerce {
         if ((int) ($proof['data']['order_id'] ?? 0) === $order->get_id()) $caps['pay_for_order'] = true;
         return $caps;
     }
+    private static function checkout_success_url($order) {
+        if (!$order || $order->get_meta('_wings_online_checkout') !== 'yes' || !$order->is_paid()) return '';
+        $return_url = (string) $order->get_meta('_wings_checkout_return');
+        if (substr($return_url, -9) !== '/checkout') return '';
+        $url = wp_parse_url($return_url);
+        if (($url['scheme'] ?? '') !== 'https' || empty($url['host']) || isset($url['user']) || isset($url['pass']) ||
+            isset($url['query']) || isset($url['fragment'])) return '';
+
+        $request = self::get((string) $order->get_meta('_wings_request_id'));
+        $quote = $request['data']['quote'] ?? '';
+        if (($request['data']['phase'] ?? '') !== 'complete' || (int) ($request['data']['order_id'] ?? 0) !== $order->get_id() ||
+            !is_string($quote) || !preg_match('/^[a-f0-9]{48}$/D', $quote)) return '';
+
+        // The fragment locates the checkout. The status route still verifies its session owner.
+        return $return_url . '/success#' . $quote;
+    }
+    public static function bankiti_return_url($url, $order) {
+        if (!$order || $order->get_payment_method() !== 'fardara_sep') return $url;
+        $target = self::checkout_success_url($order);
+        if (!$target) return $url;
+
+        $host = wp_parse_url($target, PHP_URL_HOST);
+        add_filter('allowed_redirect_hosts', static function($hosts, $candidate) use ($host) {
+            if ($candidate === $host) $hosts[] = $host;
+            return $hosts;
+        }, 10, 2);
+        return $target;
+    }
     public static function checkout_return_link($id) {
         $order = wc_get_order($id);
-        $url = $order ? $order->get_meta('_wings_checkout_return') : '';
+        $url = self::checkout_success_url($order) ?: ($order ? $order->get_meta('_wings_checkout_return') : '');
         if ($url) echo '<p><a class="button" href="' . esc_url($url) . '">مشاهدهٔ وضعیت سفارش در وینگز</a></p>';
     }
     private static function owned_order($id) {
@@ -1212,6 +1248,7 @@ add_action('wings_send_order_receipt', array('Wings_Commerce', 'send_order_recei
 add_action('rest_api_init', array('Wings_Commerce', 'routes'));
 add_action('admin_menu', array('Wings_Commerce', 'admin_menu'));
 add_filter('woocommerce_available_payment_gateways', array('Wings_Commerce', 'pay_gateways'), 100);
+add_filter('woocommerce_get_return_url', array('Wings_Commerce', 'bankiti_return_url'), 10, 2);
 add_filter('user_has_cap', array('Wings_Commerce', 'pay_capability'), 20, 3);
 add_action('woocommerce_thankyou', array('Wings_Commerce', 'checkout_return_link'));
 add_action('woocommerce_checkout_create_order_line_item', array('Wings_Designs', 'order_meta'), 10, 4);

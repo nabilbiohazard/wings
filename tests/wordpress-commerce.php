@@ -37,7 +37,7 @@ function sanitize_title($v) { return strtolower(str_replace(' ', '-', $v)); }
 function wc_variation_attribute_name($name) { return 'attribute_' . sanitize_title($name); }
 function wp_hash($v) { return hash_hmac('sha256', $v, 'test-salt'); }
 function wp_strip_all_tags($v) { return strip_tags($v); }
-function wp_parse_url($v){return parse_url($v);}
+function wp_parse_url($v,$component=-1){return parse_url($v,$component);}
 function wp_unslash($v){return stripslashes($v);}
 function add_query_arg($key,$value,$url){return $url . (strpos($url,'?') === false ? '?' : '&') . http_build_query(array($key=>$value));}
 function esc_url_raw($v, $protocols = array()) { return filter_var($v, FILTER_VALIDATE_URL) ? $v : ''; }
@@ -615,6 +615,7 @@ check($guestOrder->values['billing']['email']===$loginEmail && $guestOrder->valu
     $guestOrder->values['shipping']['postcode']==='1234567890' && $guestOrder->values['shipping']['address_1']===$onlineInput['address']['address_1'] &&
     $guestOrder->get_customer_note()===$onlineInput['note'], 'Contact, address and notes are recorded on the WooCommerce order');
 check($onlineOrder->data['order']['payment_url']===$guestOrder->get_checkout_payment_url(), 'The guest is handed to the native WooCommerce payment page');
+check(!isset($onlineOrder->data['order']['items']), 'An unpaid order does not expose a paid receipt');
 $retry = call_route('checkout/online/order','POST',$onlineRequest,'',WINGS_BRIDGE_SECRET,$guest);
 check($retry->data['order']['number']===$onlineOrder->data['order']['number'] && $GLOBALS['order_counter']===$before+1, 'Retrying the online quote returns the existing order');
 $foreignStatus = call_route('checkout/online/status','POST',$onlineRequest,'',WINGS_BRIDGE_SECRET,$otherGuest);
@@ -622,6 +623,10 @@ check($foreignStatus->data['order']===null, 'A guest cannot recover another sess
 $guestOrder->payment_complete();
 $paid = call_route('checkout/online/status','POST',$onlineRequest,'',WINGS_BRIDGE_SECRET,$guest);
 check($paid->data['order']['paid'] && $paid->data['order']['payment_url']===null, 'WooCommerce payment completion removes the retry link');
+check($paid->data['order']['items']===array(array('id'=>1,'name'=>'گردنبند پروانه','quantity'=>1)),
+    'The paid receipt includes the persisted line items and quantities');
+$foreignPaid = call_route('checkout/online/status','POST',$onlineRequest,'',WINGS_BRIDGE_SECRET,$otherGuest);
+check($foreignPaid->data['order']===null, 'A guest cannot access a different checkout’s paid receipt');
 
 $accountQuote = call_route('checkout/online/quote','POST',$onlineInput,$accountToken);
 $accountPayment = call_route('checkout/online/order','POST',array('quote_id'=>$accountQuote->data['id']),$accountToken);
@@ -656,12 +661,16 @@ check($splitRates[0]['rates']['wings_post']->get_cost()===150000 && $splitRates[
     'A split order in a toman store pays the postal charge once');
 unset($GLOBALS['currency']);
 
+$GLOBALS['options']['wings_storefront_url'] = 'https://wings.example.test';
 $GLOBALS['sep_enabled'] = true;
 $GLOBALS['sep_calls'] = array();
 $sepQuote = call_route('checkout/online/quote','POST',$postalInput,$accountToken);
 $sepRequest = array('quote_id'=>$sepQuote->data['id']);
 $sepResult = call_route('checkout/online/order','POST',$sepRequest,$accountToken);
 $sepOrder = $GLOBALS['orders'][$GLOBALS['order_counter']];
+$nativeReturn = 'https://store.example/checkout/order-received/';
+check(apply_filters('woocommerce_get_return_url',$nativeReturn,$sepOrder)===$nativeReturn,
+    'Bankiti keeps its original return URL before payment is verified');
 $sepForm = array('action'=>'https://sep.shaparak.ir/OnlinePG/OnlinePG','token'=>'test-sep-token-1');
 check(status($sepResult)===200 && $sepResult->data['order']['payment_form']===$sepForm && $sepResult->data['order']['payment_url']===null,
     'Bankiti orders provide a direct SEP form instead of the WooCommerce payment page');
@@ -702,9 +711,13 @@ $sepOrder->payment_complete();
 $paidSep = call_route('checkout/online/order','POST',$sepRequest,$accountToken);
 check($paidSep->data['order']['paid'] && !$paidSep->data['order']['payment_retry'] && $paidSep->data['order']['payment_form']===null && count($GLOBALS['sep_calls'])===4,
     'A paid order cannot start another Bankiti payment');
+check(apply_filters('woocommerce_get_return_url',$nativeReturn,$sepOrder)==='https://wings.example.test/checkout/success#'.$sepRequest['quote_id'],
+    'The verified Bankiti return lands on the Next.js receipt with the correct checkout reference');
+check(apply_filters('allowed_redirect_hosts',array('store.example'),'wings.example.test')===array('store.example','wings.example.test') &&
+    apply_filters('allowed_redirect_hosts',array('store.example'),'other.example')===array('store.example'),
+    'The redirect allows the recorded storefront host only');
 
 unset($GLOBALS['sep_enabled']);
-$GLOBALS['options']['wings_storefront_url'] = 'https://wings.example.test';
 $receiptGuest = str_repeat('d', 64);
 $receiptInput = $onlineInput;
 $receiptInput['email'] = 'guest-receipt@example.com';

@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { HeaderBackdrop } from "@/components/header-backdrop";
 import { commerce } from "@/lib/commerce-client";
@@ -17,23 +18,20 @@ import {
 } from "@/lib/commerce-types";
 import { SavedDesignPreview } from "../custom-design/SavedDesignPreview";
 import { useCommerce } from "./provider";
+import {
+  cartSignature,
+  checkoutApi,
+  checkoutSuccessPath,
+  readPendingOrder,
+  savePendingOrder,
+  type PaymentOrder,
+  type PaymentResult,
+  type PendingOrder,
+  type SepPaymentForm,
+} from "./checkout-session";
 
-const checkoutApi = "checkout/online";
-const pendingKey = "wings-online-checkout";
 const supportUrl = "https://wa.me/989376080574";
 
-type PaymentOrder = {
-  number: string;
-  status_label: string;
-  paid: boolean;
-  payment_url: string | null;
-  payment_form?: SepPaymentForm | null;
-  payment_retry?: boolean;
-};
-
-type SepPaymentForm = { action: string; token: string };
-type PaymentResult = { order: PaymentOrder | null; pending: boolean };
-type PendingOrder = { quoteId: string; cart: string };
 type QuoteRequest = {
   items: ReturnType<typeof cartPayload>[];
   address: Record<string, string>;
@@ -43,21 +41,6 @@ type QuoteRequest = {
   terms: boolean;
   shipping_methods: string[];
 };
-
-function cartSignature(cart: CartItem[]) {
-  return JSON.stringify(
-    cart.map((item) => [cartKey(item), item.quantity]).sort(),
-  );
-}
-
-function savePending(pending: PendingOrder | null) {
-  try {
-    if (pending) sessionStorage.setItem(pendingKey, JSON.stringify(pending));
-    else sessionStorage.removeItem(pendingKey);
-  } catch {
-    // Checkout can still be retried in the current page when browser storage is disabled.
-  }
-}
 
 function paymentUrl(value: string | null) {
   if (!value) return null;
@@ -625,7 +608,8 @@ function CheckoutForm({
 }
 
 export function Checkout() {
-  const { cart, customer, loading, clearCart } = useCommerce();
+  const router = useRouter();
+  const { cart, customer, loading } = useCommerce();
   const [pending, setPending] = useState<PendingOrder | null>(null);
   const [order, setOrder] = useState<PaymentOrder | null>(null);
   const [busy, setBusy] = useState(false);
@@ -639,10 +623,8 @@ export function Checkout() {
     let active = true;
     async function restore() {
       try {
-        const saved = JSON.parse(
-          sessionStorage.getItem(pendingKey) ?? "null",
-        ) as PendingOrder | null;
-        if (!saved || !/^[a-f0-9]{48}$/.test(saved.quoteId)) return;
+        const saved = readPendingOrder();
+        if (!saved) return;
         setPending(saved);
         const result = await commerce<PaymentResult>(`${checkoutApi}/status`, {
           quote_id: saved.quoteId,
@@ -651,15 +633,10 @@ export function Checkout() {
         if (result.order) setOrder(result.order);
         else if (!result.pending) {
           setPending(null);
-          savePending(null);
+          savePendingOrder(null);
         }
       } catch (reason) {
-        if (
-          active &&
-          reason instanceof Error &&
-          !(reason instanceof SyntaxError)
-        )
-          setError(reason.message);
+        if (active && reason instanceof Error) setError(reason.message);
       } finally {
         if (active) setRestoring(false);
       }
@@ -673,14 +650,8 @@ export function Checkout() {
   }, [loading]);
 
   useEffect(() => {
-    if (
-      order?.paid &&
-      pending &&
-      cart.length &&
-      pending.cart === cartSignature(cart)
-    )
-      clearCart();
-  }, [cart, clearCart, order, pending]);
+    if (order?.paid && pending) router.replace(checkoutSuccessPath(pending.quoteId));
+  }, [router, order?.paid, pending]);
 
   async function place(request: PendingOrder) {
     if (lock.current) return;
@@ -689,7 +660,7 @@ export function Checkout() {
     setError("");
     setCanEdit(false);
     setPending(request);
-    savePending(request);
+    savePendingOrder(request);
     try {
       const result = await commerce<PaymentResult>(`${checkoutApi}/order`, {
         quote_id: request.quoteId,
@@ -726,7 +697,7 @@ export function Checkout() {
     setPending(null);
     setOrder(null);
     setError("");
-    savePending(null);
+    savePendingOrder(null);
   }
 
   const url = paymentUrl(order?.payment_url ?? null);
@@ -740,16 +711,14 @@ export function Checkout() {
           <p role="status" className="commerce-panel">
             در حال دریافت سبد خرید…
           </p>
+        ) : order?.paid ? (
+          <p role="status" className="commerce-panel">در حال نمایش رسید سفارش…</p>
         ) : order || pending ? (
           <section className="commerce-panel max-w-xl space-y-4">
             <h2 className="text-xl font-semibold">
               {order ? `سفارش شمارهٔ ${order.number}` : "بررسی ثبت سفارش"}
             </h2>
-            {order && (
-              <p role="status">
-                {order.paid ? "پرداخت سفارش تأیید شد." : order.status_label}
-              </p>
-            )}
+            {order && <p role="status">{order.status_label}</p>}
             {error && (
               <p role="alert" className="commerce-error">
                 {error}
