@@ -8,6 +8,9 @@ define('WINGS_MELIPAYAMAK_USERNAME', 'test'); define('WINGS_MELIPAYAMAK_PASSWORD
 function register_activation_hook($file, $fn) {} function register_deactivation_hook($file, $fn) {}
 function add_action($name, $fn, $priority = 10) { $GLOBALS['hooks'][$name][]=$fn; }
 function add_filter($name, $fn, $priority = 10, $accepted_args = 1) { $GLOBALS['filters'][$name][] = array($fn, $accepted_args); }
+function remove_filter($name, $fn, $priority = 10) {
+    $GLOBALS['filters'][$name] = array_filter($GLOBALS['filters'][$name] ?? array(), function($entry) use ($fn) { return $entry[0] !== $fn; });
+}
 function apply_filters($name, $value, ...$args) {
     foreach ($GLOBALS['filters'][$name] ?? array() as [$fn, $accepted_args]) {
         $value = $fn(...array_slice(array_merge(array($value), $args), 0, $accepted_args));
@@ -131,6 +134,11 @@ class FakeDB {
 define('ARRAY_A','ARRAY_A');
 class WC_Customer {
     private $id; function __construct($id) {$this->id=$id;}
+    private $destination = array();
+    function set_shipping_country($value) {$this->destination['country'] = $value;}
+    function set_shipping_state($value) {$this->destination['state'] = $value;}
+    function set_shipping_city($value) {$this->destination['city'] = $value;}
+    function shipping_destination() {return $this->destination;}
     function get_first_name() {return get_user_meta($this->id, 'first_name', true);}
     function get_last_name() {return get_user_meta($this->id, 'last_name', true);}
     function get_email() {return get_userdata($this->id)->user_email ?? 'niloofar@example.com';}
@@ -142,7 +150,7 @@ class WC_Customer {
 }
 class FakeCountries { function get_states($country) {return array('THR'=>'تهران','ESF'=>'اصفهان');} }
 function WC() {return $GLOBALS['wc'];}
-function get_woocommerce_currency() {return 'IRR';}
+function get_woocommerce_currency() {return $GLOBALS['currency'] ?? 'IRR';}
 function wc_get_product($id) {return $GLOBALS['products'][$id] ?? false;}
 function wc_get_order($id) {return $GLOBALS['orders'][$id] ?? false;}
 class FakeProduct {
@@ -201,26 +209,53 @@ class FakeSession {
     function get($key,$default=null){return $this->data[$key] ?? $default;} function set($key,$value){$this->data[$key]=$value;}
 }
 class FakeRate {function get_id(){return 'flat_rate:1';}function get_label(){return 'پست';}function get_cost(){return 50000;}}
-class FakeShipping {function get_packages(){return array(array('rates'=>array('flat_rate:1'=>new FakeRate())));}}
+class WC_Shipping_Rate {
+    private $id; private $label; private $cost;
+    function __construct($id, $label, $cost, $taxes, $method_id) {$this->id=$id; $this->label=$label; $this->cost=$cost;}
+    function get_id() {return $this->id;}
+    function get_label() {return $this->label;}
+    function get_cost() {return $this->cost;}
+}
+class FakeShipping {
+    private $packages = array();
+    function calculate_shipping() {
+        $package = array('destination'=>WC()->customer->shipping_destination(), 'rates'=>array('flat_rate:1'=>new FakeRate()));
+        $this->packages = apply_filters('woocommerce_shipping_packages', array($package));
+    }
+    function get_packages(){return $this->packages;}
+}
 class FakeCart {
     public $items=array(); public $coupon=''; public $fee=0; public $restore_pending=false; public $saved_items=array();
     function empty_cart($clear=true){$this->items=array();$this->coupon='';}
     function add_to_cart($id,$quantity,$variation,$attrs,$extra=array()){$this->get_cart();$this->items[]=array_merge(array('data'=>$GLOBALS['products'][$id],'quantity'=>$quantity,'line_total'=>$GLOBALS['products'][$id]->get_price()*$quantity),$extra);return true;}
     function apply_coupon($code){if($code!=='WINGS10')return false;$this->coupon=$code;return true;}
-    function calculate_shipping(){if(!WC()->session->get('chosen_shipping_methods'))WC()->session->set('chosen_shipping_methods',array('flat_rate:1'));}
+    function calculate_shipping(){
+        WC()->shipping()->calculate_shipping();
+        $selected = WC()->session->get('chosen_shipping_methods', array());
+        foreach (WC()->shipping()->get_packages() as $index => $package) {
+            if (!isset($package['rates'][$selected[$index] ?? ''])) $selected[$index] = array_key_first($package['rates']);
+        }
+        WC()->session->set('chosen_shipping_methods', $selected);
+    }
     function calculate_totals(){ $this->fee=!empty($GLOBALS['shipping_fee_hook']) && WC()->session->get('chosen_shipping_methods') ? 10000 : 0; $this->calculate_shipping(); }
     function needs_shipping(){return true;} function check_cart_items(){} function get_cart(){if($this->restore_pending){$this->items=$this->saved_items;$this->restore_pending=false;}return $this->items;}
     function get_subtotal(){return array_sum(array_column($this->items,'line_total'));}
     function get_discount_total(){return $this->coupon ? $this->get_subtotal()/10 : 0;}
-    function get_shipping_total(){return 50000;} function get_total_tax(){return 0;}
-    function get_total($context){return (string)($this->get_subtotal()-$this->get_discount_total()+50000+$this->fee);}
+    function get_shipping_total(){
+        $total = 0;
+        $selected = WC()->session->get('chosen_shipping_methods', array());
+        foreach (WC()->shipping()->get_packages() as $index => $package) $total += $package['rates'][$selected[$index]]->get_cost();
+        return $total;
+    }
+    function get_total_tax(){return 0;}
+    function get_total($context){return (string)($this->get_subtotal()-$this->get_discount_total()+$this->get_shipping_total()+$this->fee);}
 }
 class FakeCheckout {
     function get_checkout_fields(){return array('billing'=>array('billing_first_name'=>array('required'=>true,'label'=>'نام'),'billing_email'=>array('required'=>true,'label'=>'ایمیل')));}
     function create_order($data){
         $order=new FakeOrder($GLOBALS['current_user']);$order->id=++$GLOBALS['order_counter'];
         $order->values=array('total'=>WC()->cart->get_total('edit'),'subtotal'=>(string)WC()->cart->get_subtotal(),'discount_total'=>(string)WC()->cart->get_discount_total(),
-            'shipping_total'=>'50000','total_tax'=>'0','currency'=>'IRR','customer_note'=>$data['order_comments'],'shipping'=>array(),'status'=>'pending');
+            'shipping_total'=>(string)WC()->cart->get_shipping_total(),'total_tax'=>'0','currency'=>'IRR','customer_note'=>$data['order_comments'],'shipping'=>array(),'status'=>'pending');
         foreach($data as $key=>$value)if(strpos($key,'shipping_')===0)$order->values['shipping'][substr($key,9)]=$value;
         foreach($data as $key=>$value)if(strpos($key,'billing_')===0)$order->values['billing'][substr($key,8)]=$value;
         $GLOBALS['orders'][$order->id]=$order;
@@ -239,8 +274,9 @@ class FakeGatewayRegistry {
 }
 class FakeWoo {
     public $countries;public $session;public $cart;public $customer;
-    function __construct(){$this->countries=new FakeCountries();$this->session=new FakeSession();$this->cart=new FakeCart();}
-    function shipping(){return new FakeShipping();}function checkout(){return new FakeCheckout();}
+    private $shipping;
+    function __construct(){$this->countries=new FakeCountries();$this->session=new FakeSession();$this->cart=new FakeCart();$this->shipping=new FakeShipping();}
+    function shipping(){return $this->shipping;}function checkout(){return new FakeCheckout();}
     function payment_gateways(){return new FakeGatewayRegistry();}
 }
 $GLOBALS['wpdb']=new FakeDB(); $GLOBALS['users']=array(); $GLOBALS['meta']=array(); $GLOBALS['uuid_counter']=0;
@@ -526,7 +562,10 @@ $onlineInput = array('items'=>array(array('id'=>10,'quantity'=>1,'price'=>1)), '
 check(status(call_route('checkout/online/quote','POST',$onlineInput))===400, 'Guest checkout requires the private browser session');
 check(status(call_route('checkout/online/quote','POST',array_merge($onlineInput,array('terms'=>false)),'',WINGS_BRIDGE_SECRET,$guest))===400, 'Online checkout requires accepted purchase terms');
 $onlineQuote = call_route('checkout/online/quote','POST',$onlineInput,'',WINGS_BRIDGE_SECRET,$guest);
-check(status($onlineQuote)===200 && $onlineQuote->data['total']==='300000', 'A guest can quote the authoritative WooCommerce total');
+check(status($onlineQuote)===200 && $onlineQuote->data['total']==='250000' && $onlineQuote->data['shipping_total']==='0' &&
+    $onlineQuote->data['shipping'][0]['selected']==='wings_courier' &&
+    $onlineQuote->data['shipping'][0]['rates'][0]['label']==='اسنپ باکس (هزینه به عهدهٔ مشتری است)',
+    'Tehran city uses Snapp Box, paid separately from the WooCommerce total');
 $onlineRequest = array('quote_id'=>$onlineQuote->data['id']);
 check(status(call_route('checkout/online/order','POST',$onlineRequest,'',WINGS_BRIDGE_SECRET,$otherGuest))===409, 'Another guest cannot place an order from that quote');
 $before = $GLOBALS['order_counter'];
@@ -536,6 +575,7 @@ $GLOBALS['offline_only'] = false;
 $onlineOrder = call_route('checkout/online/order','POST',$onlineRequest,'',WINGS_BRIDGE_SECRET,$guest);
 $guestOrder = $GLOBALS['orders'][$before+1] ?? null;
 check(status($onlineOrder)===200 && $guestOrder && $guestOrder->has_status('pending') && $guestOrder->get_customer_id()===0, 'Online checkout creates one unpaid guest order even with a registered billing email');
+check($guestOrder->get_shipping_total()==='0' && $guestOrder->get_total()==='250000', 'The Tehran payment order excludes the courier charge');
 check($guestOrder->values['billing']['email']===$loginEmail && $guestOrder->values['billing']['phone']==='09123456789' &&
     $guestOrder->values['shipping']['first_name']==='آوا' && $guestOrder->values['shipping']['last_name']==='محمدی' &&
     $guestOrder->values['shipping']['postcode']==='1234567890' && $guestOrder->values['shipping']['address_1']===$onlineInput['address']['address_1'] &&
@@ -563,5 +603,23 @@ $_GET['key'] = 'incorrect';
 check(Wings_Commerce::pay_capability(array(),array('pay_for_order'),array('pay_for_order',0,$accountOrder->get_id()))===array(), 'Payment capability still requires the order key');
 unset($GLOBALS['wp']);
 $_GET = array();
+
+$postalInput = $onlineInput;
+$postalInput['address']['city'] = 'شهریار';
+$postalQuote = call_route('checkout/online/quote','POST',$postalInput,$accountToken);
+check(status($postalQuote)===200 && $postalQuote->data['shipping'][0]['selected']==='wings_post' &&
+    $postalQuote->data['shipping_total']==='1500000' && $postalQuote->data['total']==='1750000', 'A different city in Tehran province adds 150,000 toman in rial');
+$postalPayment = call_route('checkout/online/order','POST',array('quote_id'=>$postalQuote->data['id']),$accountToken);
+$postalOrder = $GLOBALS['orders'][$GLOBALS['order_counter']];
+check(status($postalPayment)===200 && $postalOrder->get_total()==='1750000' && $postalOrder->get_shipping_total()==='1500000',
+    'The postal charge is included in the persisted order total used for payment');
+check(empty($GLOBALS['filters']['woocommerce_shipping_packages']), 'The online shipping filter is removed when checkout returns');
+
+$GLOBALS['currency'] = 'IRT';
+$package = array('destination'=>array('country'=>'IR','state'=>'ESF','city'=>'اصفهان'));
+$splitRates = Wings_Commerce::online_shipping_packages(array($package,$package));
+check($splitRates[0]['rates']['wings_post']->get_cost()===150000 && $splitRates[1]['rates']['wings_post']->get_cost()===0,
+    'A split order in a toman store pays the postal charge once');
+unset($GLOBALS['currency']);
 
 echo "\n".$passed." total WordPress checks passed.\n";

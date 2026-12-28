@@ -528,7 +528,10 @@ test("guest checkout preserves a custom design and pays after a WooCommerce quot
   await page.route("**/api/commerce/checkout/online/quote", (route) => {
     const body = route.request().postDataJSON();
     requestBodies.push(body);
-    const courier = body.shipping_methods[0] === "flat_rate:2";
+    const courier = body.address.city === "تهران";
+    const rate = courier
+      ? { id: "wings_courier", label: "اسنپ باکس (هزینه به عهدهٔ مشتری است)", cost: "0" }
+      : { id: "wings_post", label: "ارسال با پست", cost: "1500000" };
     return route.fulfill({
       json: {
         id: quoteId,
@@ -536,16 +539,13 @@ test("guest checkout preserves a custom design and pays after a WooCommerce quot
         subtotal: "450000",
         discount: "0",
         tax: "0",
-        shipping_total: courier ? "100000" : "1500000",
-        total: courier ? "550000" : "1950000",
+        shipping_total: rate.cost,
+        total: courier ? "450000" : "1950000",
         shipping: [{
           package: 0,
           name: "بسته 1",
-          selected: courier ? "flat_rate:2" : "flat_rate:1",
-          rates: [
-            { id: "flat_rate:1", label: "ارسال با پست", cost: "1500000" },
-            { id: "flat_rate:2", label: "ارسال با پیک", cost: "100000" },
-          ],
+          selected: rate.id,
+          rates: [rate],
         }],
         items: [],
       },
@@ -585,7 +585,10 @@ test("guest checkout preserves a custom design and pays after a WooCommerce quot
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "محاسبه هزینه ارسال و جمع سفارش" }).click();
 
-  await expect(summary.getByText("۱۹۵٬۰۰۰ تومان", { exact: true })).toBeVisible();
+  const total = summary.getByText("مبلغ نهایی", { exact: true }).locator("..");
+  await expect(total).toContainText("۴۵٬۰۰۰ تومان");
+  await expect(summary.getByText("ارسال با اسنپ باکس", { exact: true })).toBeVisible();
+  await expect(summary.getByText("هزینهٔ ارسال طبق نرخ اسنپ باکس به عهدهٔ شماست.")).toBeVisible();
   expect(requestBodies[0]).toMatchObject({
     email: "niloofar@example.com",
     address: {
@@ -604,9 +607,12 @@ test("guest checkout preserves a custom design and pays after a WooCommerce quot
     shipping_methods: [],
     items: [{ id: 10, quantity: 1, design: { version: 1 } }],
   });
-  await summary.getByRole("radio", { name: /ارسال با پیک/ }).click();
-  await expect(summary.getByText("۵۵٬۰۰۰ تومان", { exact: true })).toBeVisible();
-  expect(requestBodies[1]).toMatchObject({ shipping_methods: ["flat_rate:2"] });
+  await page.getByLabel("شهر", { exact: true }).fill("شهریار");
+  await page.getByRole("button", { name: "محاسبه هزینه ارسال و جمع سفارش" }).click();
+  await expect(summary.getByText("هزینهٔ پست", { exact: true })).toBeVisible();
+  await expect(summary.getByText("۱۵۰٬۰۰۰ تومان", { exact: true })).toBeVisible();
+  await expect(total).toContainText("۱۹۵٬۰۰۰ تومان");
+  expect(requestBodies[1]).toMatchObject({ address: { state: "THR", city: "شهریار" }, shipping_methods: [] });
 
   await page.getByRole("button", { name: "ثبت سفارش و رفتن به درگاه پرداخت" }).click();
   await expect(page).toHaveURL(gateway);

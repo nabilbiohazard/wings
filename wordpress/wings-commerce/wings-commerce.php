@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Wings Commerce
  * Description: Private Next.js bridge for WooCommerce customer accounts, orders, and online checkout.
- * Version: 1.4.6
+ * Version: 1.4.7
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
  */
@@ -11,7 +11,7 @@ require_once __DIR__ . '/designs.php';
 require_once __DIR__ . '/charm-layouts.php';
 
 final class Wings_Commerce {
-    const VERSION = '1.4.6';
+    const VERSION = '1.4.7';
     private static $uid = 0;
     private static $session_key = '';
     private static $checkout_owner = '';
@@ -222,8 +222,12 @@ final class Wings_Commerce {
         ));
     }
     public static function dispatch($request) {
+        $shipping_filter = array(__CLASS__, 'online_shipping_packages');
+        $uses_online_shipping = false;
         try {
             $path = preg_replace('#^/wings/v1/#', '', $request->get_route());
+            $uses_online_shipping = in_array($path, array('checkout/online/quote', 'checkout/online/order'), true);
+            if ($uses_online_shipping) add_filter('woocommerce_shipping_packages', $shipping_filter, PHP_INT_MAX);
             $body = $request->get_json_params();
             $body = is_array($body) ? $body : array();
             switch ($path) {
@@ -285,6 +289,8 @@ final class Wings_Commerce {
             $status = $error instanceof RuntimeException ? (int) $error->getCode() : 500;
             if ($status < 400 || $status > 599) $status = 500;
             return new WP_Error('wings_request', $status === 500 ? 'درخواست فروشگاه انجام نشد؛ دوباره تلاش کنید.' : $error->getMessage(), array('status' => $status));
+        } finally {
+            if ($uses_online_shipping) remove_filter('woocommerce_shipping_packages', $shipping_filter, PHP_INT_MAX);
         }
     }
     private static function text($value, $length = 200) {
@@ -700,6 +706,23 @@ final class Wings_Commerce {
                 'weight' => (float) $weight > 0 ? wp_strip_all_tags(wc_format_weight($weight)) : '');
         }
         return array('variations' => $result, 'attributes' => $attributes, 'defaults' => (object) $defaults);
+    }
+    public static function online_shipping_packages($packages) {
+        $post_cost = get_woocommerce_currency() === 'IRR' ? 1500000 : 150000;
+        foreach ($packages as $index => $package) {
+            $destination = $package['destination'] ?? array();
+            if (($destination['country'] ?? '') !== 'IR') continue;
+
+            $city = strtolower(trim(preg_replace('/[\s\p{Cf}]+/u', ' ', $destination['city'] ?? '') ?? ''));
+            $courier = strtoupper($destination['state'] ?? '') === 'THR' && in_array($city, array('تهران', 'شهر تهران', 'tehran', 'teheran'), true);
+            $id = $courier ? 'wings_courier' : 'wings_post';
+            $label = $courier ? 'اسنپ باکس (هزینه به عهدهٔ مشتری است)' : 'ارسال با پست';
+            $packages[$index]['rates'] = array($id => new WC_Shipping_Rate($id, $label, $courier ? 0 : $post_cost, array(), $id));
+
+            // The flat postal charge applies once per order, even when WooCommerce splits the cart.
+            if (!$courier) $post_cost = 0;
+        }
+        return $packages;
     }
     private static function cart_for_checkout($input, $online = false) {
         $items = self::clean_items($input['items'] ?? null);

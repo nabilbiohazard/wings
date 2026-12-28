@@ -191,6 +191,12 @@ function CheckoutForm({
     0,
   );
   const hasPendingPrice = cart.some((item) => item.design_pending);
+  const isCourierDelivery = quote?.shipping.some(
+    (delivery) => delivery.selected === "wings_courier",
+  );
+  const isPostalDelivery = quote?.shipping.some(
+    (delivery) => delivery.selected === "wings_post",
+  );
 
   useEffect(() => {
     let active = true;
@@ -467,7 +473,7 @@ function CheckoutForm({
             <OrderItem key={cartKey(item)} item={item} />
           ))}
         </ul>
-        {quote?.shipping.map((delivery) => (
+        {!isCourierDelivery && !isPostalDelivery && quote?.shipping.map((delivery) => (
           <fieldset
             key={delivery.package}
             disabled={busy}
@@ -522,8 +528,18 @@ function CheckoutForm({
           )}
           {quote && (
             <div className="flex flex-wrap justify-between gap-2">
-              <dt>هزینهٔ ارسال</dt>
-              <dd>{money(quote.shipping_total, quote.currency)}</dd>
+              <dt>
+                {isCourierDelivery
+                  ? "ارسال با اسنپ باکس"
+                  : isPostalDelivery
+                    ? "هزینهٔ پست"
+                    : "هزینهٔ ارسال"}
+              </dt>
+              <dd>
+                {isCourierDelivery
+                  ? "هزینهٔ ارسال طبق نرخ اسنپ باکس به عهدهٔ شماست."
+                  : money(quote.shipping_total, quote.currency)}
+              </dd>
             </div>
           )}
           <div className="flex flex-wrap justify-between gap-2 border-t border-[#eee3e5] pt-2 font-semibold">
