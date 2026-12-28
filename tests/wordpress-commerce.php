@@ -177,6 +177,7 @@ class FakeOrder {
     function update_status($status,$note=''){$this->values['status']=$status;}
     function is_paid(){return $this->has_status(array('processing','completed'));}
     function needs_payment(){return $this->has_status(array('pending','failed')) && (float)$this->get_total()>0;}
+    function set_payment_method($gateway){$this->values['payment_method']=is_object($gateway) ? $gateway->id : $gateway;}
     function get_meta($key){return $this->values[$key] ?? '';}
     function get_order_key(){return 'wc_order_test_'.$this->id;}
     function get_checkout_payment_url(){return 'https://store.example/checkout/order-pay/'.$this->id.'/?pay_for_order=true&key='.$this->get_order_key();}
@@ -265,12 +266,32 @@ class FakeCheckout {
         return $order->id;
     }
 }
+class WC_Gateway_Fardara_SEP {
+    public $id = 'fardara_sep';
+    public $enabled = 'yes';
+    public $token_expiry = 20;
+
+    function validate_fields() {return true;}
+    function process_payment($id) {
+        $order = wc_get_order($id);
+        $GLOBALS['sep_calls'][] = array('id' => $id, 'total' => $order->get_total(), 'method' => $order->get_payment_method());
+        if (!empty($GLOBALS['sep_failure'])) return array('result' => 'failure');
+
+        $order->update_meta_data('_fardara_sep_token', 'test-sep-token-' . count($GLOBALS['sep_calls']));
+        $order->update_meta_data('_fardara_sep_resnum', $id . '_' . time());
+        $order->update_meta_data('_fardara_sep_gateway_url', $GLOBALS['sep_action'] ?? 'https://sep.shaparak.ir/OnlinePG/OnlinePG');
+        $order->save();
+        return array('result'=>'success', 'redirect'=>'https://store.example/?wc-api=WC_Gateway_Fardara_SEP&action=redirect');
+    }
+}
 class FakeGatewayRegistry {
     function payment_gateways(){
         $offline = array('bacs'=>(object) array('id'=>'bacs', 'enabled'=>'yes'));
         if (!empty($GLOBALS['offline_only'])) return $offline;
+        if (!empty($GLOBALS['sep_enabled'])) return $offline + array('fardara_sep'=>new WC_Gateway_Fardara_SEP());
         return $offline + array('test_gateway'=>(object) array('id'=>'test_gateway', 'enabled'=>'yes'));
     }
+    function get_available_payment_gateways() {return $this->payment_gateways();}
 }
 class FakeWoo {
     public $countries;public $session;public $cart;public $customer;
@@ -621,5 +642,52 @@ $splitRates = Wings_Commerce::online_shipping_packages(array($package,$package))
 check($splitRates[0]['rates']['wings_post']->get_cost()===150000 && $splitRates[1]['rates']['wings_post']->get_cost()===0,
     'A split order in a toman store pays the postal charge once');
 unset($GLOBALS['currency']);
+
+$GLOBALS['sep_enabled'] = true;
+$GLOBALS['sep_calls'] = array();
+$sepQuote = call_route('checkout/online/quote','POST',$postalInput,$accountToken);
+$sepRequest = array('quote_id'=>$sepQuote->data['id']);
+$sepResult = call_route('checkout/online/order','POST',$sepRequest,$accountToken);
+$sepOrder = $GLOBALS['orders'][$GLOBALS['order_counter']];
+$sepForm = array('action'=>'https://sep.shaparak.ir/OnlinePG/OnlinePG','token'=>'test-sep-token-1');
+check(status($sepResult)===200 && $sepResult->data['order']['payment_form']===$sepForm && $sepResult->data['order']['payment_url']===null,
+    'Bankiti orders provide a direct SEP form instead of the WooCommerce payment page');
+check($GLOBALS['sep_calls']===array(array('id'=>$sepOrder->get_id(),'total'=>'1750000','method'=>'fardara_sep')),
+    'Bankiti starts payment on the persisted order with the full WooCommerce total and correct gateway');
+
+$sepRetry = call_route('checkout/online/order','POST',$sepRequest,$accountToken);
+$sepStatus = call_route('checkout/online/status','POST',$sepRequest,$accountToken);
+$foreignSepStatus = call_route('checkout/online/status','POST',$sepRequest,'',WINGS_BRIDGE_SECRET,$guest);
+check($sepRetry->data['order']['payment_form']===$sepForm && $sepRetry->data['order']['number']===(string)$sepOrder->get_id() && count($GLOBALS['sep_calls'])===1,
+    'Retrying a payable order reuses the active payment token and the same order');
+check($sepStatus->data['order']['payment_retry'] && $sepStatus->data['order']['payment_form']===null && $foreignSepStatus->data['order']===null,
+    'Status can offer continuation without issuing or disclosing a payment token');
+
+$sepOrder->update_status('failed');
+$GLOBALS['sep_failure'] = true;
+$failedSep = call_route('checkout/online/order','POST',$sepRequest,$accountToken);
+$failedSepStatus = call_route('checkout/online/status','POST',$sepRequest,$accountToken);
+check(status($failedSep)===502 && $failedSepStatus->data['order']['payment_retry'] && count($GLOBALS['sep_calls'])===2,
+    'A failed gateway request keeps the order available for an explicit retry');
+unset($GLOBALS['sep_failure']);
+$GLOBALS['sep_action'] = 'https://neo-pg.sep.ir/payment';
+$renewedSep = call_route('checkout/online/order','POST',$sepRequest,$accountToken);
+check($renewedSep->data['order']['payment_form']===array('action'=>$GLOBALS['sep_action'],'token'=>'test-sep-token-3') && $sepOrder->has_status('pending'),
+    'A new attempt on the same failed order can use the supported BluPay endpoint');
+
+$sepOrder->set_total('1800000');
+$changedSep = call_route('checkout/online/order','POST',$sepRequest,$accountToken);
+check(status($changedSep)===409 && count($GLOBALS['sep_calls'])===3, 'A change to the agreed order amount prevents direct payment');
+$sepOrder->set_total('1750000');
+$expiredReservation = $sepOrder->get_id().'_'.(time()-1201);
+$sepOrder->update_meta_data('_fardara_sep_resnum', $expiredReservation);
+$sepOrder->update_meta_data('_wings_sep_payment', array('reservation'=>$expiredReservation, 'total'=>'1750000', 'currency'=>'IRR'));
+$GLOBALS['sep_action'] = 'https://sep.shaparak.ir.example.test/OnlinePG/OnlinePG';
+$invalidSep = call_route('checkout/online/order','POST',$sepRequest,$accountToken);
+check(status($invalidSep)===502 && count($GLOBALS['sep_calls'])===4, 'An expired token is refreshed and an unrecognized form host is never returned');
+$sepOrder->payment_complete();
+$paidSep = call_route('checkout/online/order','POST',$sepRequest,$accountToken);
+check($paidSep->data['order']['paid'] && !$paidSep->data['order']['payment_retry'] && $paidSep->data['order']['payment_form']===null && count($GLOBALS['sep_calls'])===4,
+    'A paid order cannot start another Bankiti payment');
 
 echo "\n".$passed." total WordPress checks passed.\n";

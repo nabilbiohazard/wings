@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Wings Commerce
  * Description: Private Next.js bridge for WooCommerce customer accounts, orders, and online checkout.
- * Version: 1.4.7
+ * Version: 1.4.8
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
  */
@@ -11,7 +11,7 @@ require_once __DIR__ . '/designs.php';
 require_once __DIR__ . '/charm-layouts.php';
 
 final class Wings_Commerce {
-    const VERSION = '1.4.7';
+    const VERSION = '1.4.8';
     private static $uid = 0;
     private static $session_key = '';
     private static $checkout_owner = '';
@@ -857,7 +857,7 @@ final class Wings_Commerce {
         }
         $existing = self::get($idem_key);
         if ($existing) {
-            if ($online) return self::online_result($existing);
+            if ($online) return self::online_result($existing, true);
             if ($existing['data']['quote'] !== $quote_id) self::error('شناسه درخواست قبلاً استفاده شده است.', 409);
             if (!empty($existing['data']['order_id'])) {
                 $order = self::owned_order($existing['data']['order_id']);
@@ -934,9 +934,11 @@ final class Wings_Commerce {
             $order->save();
             do_action('woocommerce_checkout_order_processed', $order_id, $posted, $order);
             if ((float) $order->get_total() <= 0) $order->payment_complete();
-            self::put($idem_key, array('quote' => $quote_id, 'order_id' => $order_id, 'phase' => 'complete'), 30 * DAY_IN_SECONDS);
+            self::put($idem_key, array('quote' => $quote_id, 'order_id' => $order_id, 'phase' => 'complete',
+                'payment_total' => wc_format_decimal($data['totals']['total'], wc_get_price_decimals()),
+                'payment_currency' => $data['totals']['currency']), 30 * DAY_IN_SECONDS);
             self::remove($quote_key);
-            return self::online_result(self::get($idem_key));
+            return self::online_result(self::get($idem_key), true);
         }
         $order->set_created_via('wings');
         $order->set_payment_method('wings_manual'); $order->set_payment_method_title('ثبت سفارش بدون پرداخت آنلاین');
@@ -958,24 +960,92 @@ final class Wings_Commerce {
         self::remove($quote_key);
         return array('order' => self::order_data($order));
     }
-    private static function online_result($record) {
+    private static function sep_payment_form($order, $gateway) {
+        $token = $order->get_meta('_fardara_sep_token');
+        $action = $order->get_meta('_fardara_sep_gateway_url');
+        $reservation = $order->get_meta('_fardara_sep_resnum');
+        $payment = $order->get_meta('_wings_sep_payment');
+        if (!is_string($token) || $token === '' || !is_string($action) || !is_string($reservation)) return null;
+        if (($payment['reservation'] ?? '') !== $reservation || ($payment['total'] ?? '') !== (string) $order->get_total() ||
+            ($payment['currency'] ?? '') !== $order->get_currency()) return null;
+        if (!preg_match('/^' . (int) $order->get_id() . '_(\d+)$/D', $reservation, $matches)) return null;
+        if ((int) $matches[1] + max(20, $gateway->token_expiry) * 60 <= time()) return null;
+
+        $url = wp_parse_url($action);
+        if (($url['scheme'] ?? '') !== 'https' || isset($url['user']) || isset($url['pass']) || isset($url['fragment']) ||
+            (isset($url['port']) && $url['port'] !== 443)) return null;
+        $host = strtolower($url['host'] ?? '');
+        if ($host !== 'neo-pg.sep.ir' && ($host !== 'sep.shaparak.ir' || ($url['path'] ?? '') !== '/OnlinePG/OnlinePG')) return null;
+        return array('action' => $action, 'token' => $token);
+    }
+    private static function start_sep_payment($order, $gateway) {
+        wc_load_cart();
+        wc_clear_notices();
+        do_action('woocommerce_before_pay_action', $order);
+        if (!$order->needs_payment()) return $order;
+
+        $available = WC()->payment_gateways()->get_available_payment_gateways();
+        if (!isset($available[$gateway->id])) self::error('درگاه سامان موقتاً در دسترس نیست.', 503);
+
+        $order->set_payment_method($gateway);
+        $order->save();
+        if ($gateway->validate_fields() === false || wc_notice_count('error')) {
+            self::error('اطلاعات لازم برای اتصال به درگاه سامان تأیید نشد.', 409);
+        }
+        $payment = array('total' => (string) $order->get_total(), 'currency' => $order->get_currency());
+        $result = $gateway->process_payment($order->get_id());
+        if (($result['result'] ?? '') !== 'success') self::error('اتصال به درگاه سامان انجام نشد. پرداخت همین سفارش را دوباره امتحان کنید.', 502);
+
+        // Bankiti saves the token and the form action on its own order instance.
+        $order = self::owned_order($order->get_id());
+        $payment['reservation'] = $order->get_meta('_fardara_sep_resnum');
+        $order->update_meta_data('_wings_sep_payment', $payment);
+        $order->save();
+        return $order;
+    }
+    private static function online_result($record, $start_payment = false) {
         if (!$record) return array('order' => null, 'pending' => false);
         $id = (int) ($record['data']['order_id'] ?? 0);
         if (!$id || ($record['data']['phase'] ?? '') !== 'complete') return array('order' => null, 'pending' => true);
         $order = self::owned_order($id);
         $url = null;
+        $form = null;
+        $retry = false;
         if ($order->needs_payment()) {
-            $url = $order->get_checkout_payment_url();
-            if ($order->get_customer_id()) {
-                // The Wings session is separate from the WordPress login. Allow this URL to pay only this order.
-                $grant = bin2hex(random_bytes(24));
-                self::put(self::key('pay:' . $grant), array('order_id' => $id), 1800);
-                $url = add_query_arg('wings_pay', $grant, $url);
+            $gateway = WC()->payment_gateways()->payment_gateways()['fardara_sep'] ?? null;
+            $method = $order->get_payment_method();
+            if ($gateway instanceof WC_Gateway_Fardara_SEP && $gateway->enabled === 'yes' && ($method === '' || $method === $gateway->id)) {
+                if ($start_payment) {
+                    $saved = $record['data'];
+                    if (isset($saved['payment_total'], $saved['payment_currency']) &&
+                        ($saved['payment_total'] !== wc_format_decimal($order->get_total(), wc_get_price_decimals()) ||
+                         $saved['payment_currency'] !== $order->get_currency())) {
+                        self::error('مبلغ یا واحد پول سفارش تغییر کرده است. برای بررسی با پشتیبانی تماس بگیرید.', 409);
+                    }
+                    if (!$order->has_status('failed')) $form = self::sep_payment_form($order, $gateway);
+                    if (!$form) {
+                        $order = self::start_sep_payment($order, $gateway);
+                        if ($order->needs_payment()) {
+                            $form = self::sep_payment_form($order, $gateway);
+                            if (!$form) self::error('آدرس یا توکن درگاه سامان معتبر نیست. با پشتیبانی تماس بگیرید.', 502);
+                            if ($order->has_status('failed')) $order->update_status('pending', 'در انتظار پرداخت با توکن جدید سامان.');
+                        }
+                    }
+                }
+                $retry = $order->needs_payment();
+            } else {
+                $url = $order->get_checkout_payment_url();
+                if ($order->get_customer_id()) {
+                    // The Wings session is separate from the WordPress login. Allow this URL to pay only this order.
+                    $grant = bin2hex(random_bytes(24));
+                    self::put(self::key('pay:' . $grant), array('order_id' => $id), 1800);
+                    $url = add_query_arg('wings_pay', $grant, $url);
+                }
             }
         }
         return array('pending' => false, 'order' => array(
             'number' => $order->get_order_number(), 'status_label' => wc_get_order_status_name($order->get_status()),
-            'paid' => $order->is_paid(), 'payment_url' => $url,
+            'paid' => $order->is_paid(), 'payment_url' => $url, 'payment_form' => $form, 'payment_retry' => $retry,
         ));
     }
     private static function online_gateways($gateways) {

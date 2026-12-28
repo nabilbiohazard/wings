@@ -116,6 +116,9 @@ body {
 
 .commerce-button { background: #49313e; color: white; border-radius: 999px; box-shadow: 0 5px 14px #49313e15; transition: background .2s, box-shadow .2s; }
 .commerce-button:hover { background: #613547; }
+.commerce-button.commerce-button--payment { background: #187044; box-shadow: 0 5px 14px #18704422; }
+.commerce-button.commerce-button--payment:hover { background: #125b37; }
+.commerce-button.commerce-button--payment:focus-visible { outline-color: #187044; }
 .commerce-secondary { border: 1px solid #dfcdd2; color: #79465a; background: #fff8fa; border-radius: 999px; transition: background .2s; }
 .commerce-secondary:hover { background: #f7eaf0; }
 .commerce-button:focus-visible, .commerce-secondary:focus-visible { outline: 2px solid #9b5870; outline-offset: 3px; }

@@ -522,8 +522,10 @@ test("guest checkout preserves a custom design and pays after a WooCommerce quot
   expect(style).toContain("83.4583");
 
   const quoteId = "a".repeat(48);
-  const gateway = "https://wordpress.example.test/checkout/order-pay/1001/?key=sample";
+  const gateway = "https://sep.shaparak.ir/OnlinePG/OnlinePG";
+  const paymentToken = "test-sep-payment-token";
   const requestBodies: Record<string, unknown>[] = [];
+  let gatewayPosts = 0;
   let paid = false;
   await page.route("**/api/commerce/checkout/online/quote", (route) => {
     const body = route.request().postDataJSON();
@@ -551,25 +553,31 @@ test("guest checkout preserves a custom design and pays after a WooCommerce quot
       },
     });
   });
-  const reply = () => ({
+  const reply = (startPayment = false) => ({
     pending: false,
     order: {
       number: "1001",
-      payment_url: paid ? null : gateway,
+      payment_url: null,
+      payment_form: startPayment && !paid ? { action: gateway, token: paymentToken } : null,
+      payment_retry: !paid,
       status_label: paid ? "در حال انجام" : "در انتظار پرداخت",
       paid,
     },
   });
   await page.route("**/api/commerce/checkout/online/order", (route) => {
     expect(route.request().postDataJSON()).toEqual({ quote_id: quoteId });
-    return route.fulfill({ json: reply() });
+    return route.fulfill({ json: reply(true) });
   });
   await page.route("**/api/commerce/checkout/online/status", (route) =>
     route.fulfill({ json: reply() }),
   );
-  await page.route("https://wordpress.example.test/**", (route) =>
-    route.fulfill({ body: "WooCommerce order payment" }),
-  );
+  await page.route(gateway, (route) => {
+    const request = route.request();
+    expect(request.method()).toBe("POST");
+    expect(new URLSearchParams(request.postData() ?? "").get("Token")).toBe(paymentToken);
+    gatewayPosts += 1;
+    return route.fulfill({ body: "SEP payment" });
+  });
 
   await page.getByLabel("نام", { exact: true }).fill("نیلوفر");
   await page.getByLabel("نام خانوادگی").fill("احمدی");
@@ -614,13 +622,19 @@ test("guest checkout preserves a custom design and pays after a WooCommerce quot
   await expect(total).toContainText("۱۹۵٬۰۰۰ تومان");
   expect(requestBodies[1]).toMatchObject({ address: { state: "THR", city: "شهریار" }, shipping_methods: [] });
 
-  await page.getByRole("button", { name: "ثبت سفارش و رفتن به درگاه پرداخت" }).click();
+  const paymentButton = page.getByRole("button", { name: "رفتن به درگاه", exact: true });
+  await page.mouse.move(0, 0);
+  await expect(paymentButton).toHaveCSS("background-color", "rgb(24, 112, 68)");
+  await paymentButton.click();
   await expect(page).toHaveURL(gateway);
+  expect(gatewayPosts).toBe(1);
 
   await page.goto("/checkout");
-  await expect(page.getByRole("link", { name: "ادامهٔ پرداخت" })).toHaveAttribute("href", gateway);
+  await page.getByRole("button", { name: "ادامهٔ پرداخت" }).click();
+  await expect(page).toHaveURL(gateway);
+  expect(gatewayPosts).toBe(2);
   paid = true;
-  await page.reload();
+  await page.goto("/checkout");
   await expect(page.getByText("پرداخت سفارش تأیید شد.")).toBeVisible();
   await page.getByRole("button", { name: "بازگشت به خرید" }).click();
   await expect(page.getByText("سبد خرید شما خالی است.")).toBeVisible();

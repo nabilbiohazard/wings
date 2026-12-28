@@ -27,8 +27,11 @@ type PaymentOrder = {
   status_label: string;
   paid: boolean;
   payment_url: string | null;
+  payment_form?: SepPaymentForm | null;
+  payment_retry?: boolean;
 };
 
+type SepPaymentForm = { action: string; token: string };
 type PaymentResult = { order: PaymentOrder | null; pending: boolean };
 type PendingOrder = { quoteId: string; cart: string };
 type QuoteRequest = {
@@ -71,6 +74,39 @@ function paymentUrl(value: string | null) {
     return null;
   }
   return null;
+}
+
+function sepPaymentForm(value: PaymentOrder["payment_form"]) {
+  if (
+    !value ||
+    typeof value.action !== "string" ||
+    typeof value.token !== "string" ||
+    !value.token
+  ) return null;
+  const action = paymentUrl(value.action);
+  if (!action) return null;
+
+  const url = new URL(action);
+  if (url.username || url.password || url.hash) return null;
+  if (
+    url.origin !== "https://neo-pg.sep.ir" &&
+    (url.origin !== "https://sep.shaparak.ir" || url.pathname !== "/OnlinePG/OnlinePG")
+  ) return null;
+  return { action, token: value.token };
+}
+
+function submitSepPayment(payment: SepPaymentForm) {
+  const form = document.createElement("form");
+  form.hidden = true;
+  form.method = "POST";
+  form.action = payment.action;
+  const token = document.createElement("input");
+  token.type = "hidden";
+  token.name = "Token";
+  token.value = payment.token;
+  form.append(token);
+  document.body.append(form);
+  form.submit();
 }
 
 function OrderItem({ item }: { item: CartItem }) {
@@ -191,6 +227,7 @@ function CheckoutForm({
     0,
   );
   const hasPendingPrice = cart.some((item) => item.design_pending);
+  const requiresPayment = quote !== null && Number(quote.total) > 0;
   const isCourierDelivery = quote?.shipping.some(
     (delivery) => delivery.selected === "wings_courier",
   );
@@ -556,13 +593,16 @@ function CheckoutForm({
             {error}
           </p>
         )}
-        <button className="commerce-button w-full" disabled={busy || !states}>
+        <button
+          className={`commerce-button w-full${requiresPayment ? " commerce-button--payment" : ""}`}
+          disabled={busy || !states}
+        >
           {busy
             ? "در حال محاسبه…"
             : !quote
               ? "محاسبه هزینه ارسال و جمع سفارش"
-              : Number(quote.total) > 0
-                ? "ثبت سفارش و رفتن به درگاه پرداخت"
+              : requiresPayment
+                ? "رفتن به درگاه"
                 : "ثبت نهایی سفارش"}
         </button>
         {hasPendingPrice && (
@@ -659,9 +699,11 @@ export function Checkout() {
           "درخواست سفارش دریافت شد. برای بررسی نتیجه دوباره تلاش کنید.",
         );
       setOrder(result.order);
+      const form = sepPaymentForm(result.order.payment_form);
       const url = paymentUrl(result.order.payment_url);
-      if (url) window.location.assign(url);
-      else if (result.order.payment_url)
+      if (form) submitSepPayment(form);
+      else if (url) window.location.assign(url);
+      else if (result.order.payment_url || result.order.payment_form)
         setError("آدرس درگاه پرداخت معتبر نیست. با پشتیبانی تماس بگیرید.");
     } catch (reason) {
       setError((reason as Error).message);
@@ -688,6 +730,7 @@ export function Checkout() {
   }
 
   const url = paymentUrl(order?.payment_url ?? null);
+  const canRetry = Boolean(pending && (!order || order.payment_retry));
   return (
     <main className="commerce-page min-h-screen pb-20" dir="rtl">
       <HeaderBackdrop />
@@ -717,7 +760,7 @@ export function Checkout() {
                 ادامهٔ پرداخت
               </a>
             )}
-            {!order && pending && (
+            {canRetry && pending && (
               <button
                 className="commerce-button"
                 disabled={busy}
@@ -725,10 +768,12 @@ export function Checkout() {
               >
                 {busy
                   ? "در حال ثبت و انتقال…"
-                  : "تلاش دوباره برای ثبت و پرداخت همین سفارش"}
+                  : order
+                    ? "ادامهٔ پرداخت"
+                    : "تلاش دوباره برای ثبت و پرداخت همین سفارش"}
               </button>
             )}
-            {(canEdit || (order && !url)) && (
+            {(canEdit || (order && !url && !canRetry)) && (
               <button
                 type="button"
                 className="commerce-secondary"
