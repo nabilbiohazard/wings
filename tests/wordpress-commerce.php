@@ -35,6 +35,8 @@ function wc_variation_attribute_name($name) { return 'attribute_' . sanitize_tit
 function wp_hash($v) { return hash_hmac('sha256', $v, 'test-salt'); }
 function wp_strip_all_tags($v) { return strip_tags($v); }
 function wp_parse_url($v){return parse_url($v);}
+function wp_unslash($v){return stripslashes($v);}
+function add_query_arg($key,$value,$url){return $url . (strpos($url,'?') === false ? '?' : '&') . http_build_query(array($key=>$value));}
 function esc_url_raw($v, $protocols = array()) { return filter_var($v, FILTER_VALIDATE_URL) ? $v : ''; }
 function wp_set_current_user($uid) { $GLOBALS['current_user'] = $uid; }
 function wp_generate_password() { return 'random-test-password'; }
@@ -97,9 +99,9 @@ class WP_Error {
 class WP_REST_Response { public $data; function __construct($v) { $this->data = $v; } function header($key, $v) {} }
 class FakeRequest {
     private $path; private $method; private $body; private $headers; private $params;
-    function __construct($path, $method='GET', $body=array(), $token='', $key=WINGS_BRIDGE_SECRET, $params=array()) {
+    function __construct($path, $method='GET', $body=array(), $token='', $key=WINGS_BRIDGE_SECRET, $params=array(), $checkout='') {
         $this->path='/wings/v1/'.$path; $this->method=$method; $this->body=$body; $this->params=$params;
-        $this->headers=array('X-Wings-Key'=>$key,'X-Wings-Session'=>$token,'X-Wings-Client'=>str_repeat('a',64));
+        $this->headers=array('X-Wings-Key'=>$key,'X-Wings-Session'=>$token,'X-Wings-Client'=>str_repeat('a',64),'X-Wings-Checkout'=>$checkout);
     }
     function get_route() { return $this->path; } function get_method() { return $this->method; }
     function get_json_params() { return $this->body; } function get_header($name) { return $this->headers[$name] ?? ''; }
@@ -166,6 +168,11 @@ class FakeOrder {
     function has_status($status){return in_array($this->values['status'] ?? 'pending',(array)$status,true);}
     function update_status($status,$note=''){$this->values['status']=$status;}
     function is_paid(){return $this->has_status(array('processing','completed'));}
+    function needs_payment(){return $this->has_status(array('pending','failed')) && (float)$this->get_total()>0;}
+    function get_meta($key){return $this->values[$key] ?? '';}
+    function get_order_key(){return 'wc_order_test_'.$this->id;}
+    function get_checkout_payment_url(){return 'https://store.example/checkout/order-pay/'.$this->id.'/?pay_for_order=true&key='.$this->get_order_key();}
+    function payment_complete(){$this->update_status('processing');}
     function __call($name,$args){
         if(strpos($name,'set_')===0){$this->values[substr($name,4)]=$args[0];return;}
         if($name==='get_order_number')return (string)$this->id;
@@ -215,6 +222,7 @@ class FakeCheckout {
         $order->values=array('total'=>WC()->cart->get_total('edit'),'subtotal'=>(string)WC()->cart->get_subtotal(),'discount_total'=>(string)WC()->cart->get_discount_total(),
             'shipping_total'=>'50000','total_tax'=>'0','currency'=>'IRR','customer_note'=>$data['order_comments'],'shipping'=>array(),'status'=>'pending');
         foreach($data as $key=>$value)if(strpos($key,'shipping_')===0)$order->values['shipping'][substr($key,9)]=$value;
+        foreach($data as $key=>$value)if(strpos($key,'billing_')===0)$order->values['billing'][substr($key,8)]=$value;
         $GLOBALS['orders'][$order->id]=$order;
         $order->values['items']=array();
         foreach(WC()->cart->items as $line){$item=new FakeItem();$item->line=$line;do_action('woocommerce_checkout_create_order_line_item',$item,'cart-key',$line,$order);$order->values['items'][]=$item;}
@@ -222,10 +230,18 @@ class FakeCheckout {
         return $order->id;
     }
 }
+class FakeGatewayRegistry {
+    function payment_gateways(){
+        $offline = array('bacs'=>(object) array('id'=>'bacs', 'enabled'=>'yes'));
+        if (!empty($GLOBALS['offline_only'])) return $offline;
+        return $offline + array('test_gateway'=>(object) array('id'=>'test_gateway', 'enabled'=>'yes'));
+    }
+}
 class FakeWoo {
     public $countries;public $session;public $cart;public $customer;
     function __construct(){$this->countries=new FakeCountries();$this->session=new FakeSession();$this->cart=new FakeCart();}
     function shipping(){return new FakeShipping();}function checkout(){return new FakeCheckout();}
+    function payment_gateways(){return new FakeGatewayRegistry();}
 }
 $GLOBALS['wpdb']=new FakeDB(); $GLOBALS['users']=array(); $GLOBALS['meta']=array(); $GLOBALS['uuid_counter']=0;
 $GLOBALS['sms']=array(); $GLOBALS['sms_result']=array('RetStatus'=>1,'Value'=>'123456789012');
@@ -240,8 +256,8 @@ require __DIR__ . '/../wordpress/wings-commerce/wings-commerce.php';
 
 $passed=0;
 function check($condition,$message) { if(!$condition) throw new Exception('FAIL: '.$message); $GLOBALS['passed']++; echo 'PASS: '.$message."\n"; }
-function call_route($path,$method='GET',$body=array(),$token='',$secret=WINGS_BRIDGE_SECRET) {
-    $request=new FakeRequest($path,$method,$body,$token,$secret);
+function call_route($path,$method='GET',$body=array(),$token='',$secret=WINGS_BRIDGE_SECRET,$checkout='') {
+    $request=new FakeRequest($path,$method,$body,$token,$secret,array(),$checkout);
     $allowed=Wings_Commerce::permission($request);
     return is_wp_error($allowed) ? $allowed : Wings_Commerce::dispatch($request);
 }
@@ -500,4 +516,52 @@ check(status(call_route('auth/verify', 'POST', $linkCode)) === 401, 'A phone-lin
 $linked = call_route('auth/phone/verify', 'POST', $linkCode, $accountToken);
 check(status($linked) === 200 && $linked->data['customer']['phone_verified'], 'Verifying the phone enables SMS for the same customer account');
 check(private_call('customer_for_phone', $account['phone']) === $accountId, 'SMS and password resolve to the same WooCommerce customer after linking');
+
+$guest = str_repeat('b', 64);
+$otherGuest = str_repeat('c', 64);
+$onlineInput = array('items'=>array(array('id'=>10,'quantity'=>1,'price'=>1)), 'address'=>array(
+    'first_name'=>'آوا', 'last_name'=>'محمدی', 'phone'=>'۰۹۱۲۳۴۵۶۷۸۹', 'state'=>'THR', 'city'=>'تهران',
+    'address_1'=>'خیابان بهار، پلاک ۱۰', 'address_2'=>'واحد ۲', 'postcode'=>'۱۲۳۴۵۶۷۸۹۰',
+), 'email'=>$loginEmail, 'note'=>'بسته‌بندی هدیه', 'terms'=>true, 'shipping_methods'=>array());
+check(status(call_route('checkout/online/quote','POST',$onlineInput))===400, 'Guest checkout requires the private browser session');
+check(status(call_route('checkout/online/quote','POST',array_merge($onlineInput,array('terms'=>false)),'',WINGS_BRIDGE_SECRET,$guest))===400, 'Online checkout requires accepted purchase terms');
+$onlineQuote = call_route('checkout/online/quote','POST',$onlineInput,'',WINGS_BRIDGE_SECRET,$guest);
+check(status($onlineQuote)===200 && $onlineQuote->data['total']==='300000', 'A guest can quote the authoritative WooCommerce total');
+$onlineRequest = array('quote_id'=>$onlineQuote->data['id']);
+check(status(call_route('checkout/online/order','POST',$onlineRequest,'',WINGS_BRIDGE_SECRET,$otherGuest))===409, 'Another guest cannot place an order from that quote');
+$before = $GLOBALS['order_counter'];
+$GLOBALS['offline_only'] = true;
+check(status(call_route('checkout/online/order','POST',$onlineRequest,'',WINGS_BRIDGE_SECRET,$guest))===503 && $before===$GLOBALS['order_counter'], 'Only offline gateways block online checkout before order creation');
+$GLOBALS['offline_only'] = false;
+$onlineOrder = call_route('checkout/online/order','POST',$onlineRequest,'',WINGS_BRIDGE_SECRET,$guest);
+$guestOrder = $GLOBALS['orders'][$before+1] ?? null;
+check(status($onlineOrder)===200 && $guestOrder && $guestOrder->has_status('pending') && $guestOrder->get_customer_id()===0, 'Online checkout creates one unpaid guest order even with a registered billing email');
+check($guestOrder->values['billing']['email']===$loginEmail && $guestOrder->values['billing']['phone']==='09123456789' &&
+    $guestOrder->values['shipping']['first_name']==='آوا' && $guestOrder->values['shipping']['last_name']==='محمدی' &&
+    $guestOrder->values['shipping']['postcode']==='1234567890' && $guestOrder->values['shipping']['address_1']===$onlineInput['address']['address_1'] &&
+    $guestOrder->get_customer_note()===$onlineInput['note'], 'Contact, address and notes are recorded on the WooCommerce order');
+check($onlineOrder->data['order']['payment_url']===$guestOrder->get_checkout_payment_url(), 'The guest is handed to the native WooCommerce payment page');
+$retry = call_route('checkout/online/order','POST',$onlineRequest,'',WINGS_BRIDGE_SECRET,$guest);
+check($retry->data['order']['number']===$onlineOrder->data['order']['number'] && $GLOBALS['order_counter']===$before+1, 'Retrying the online quote returns the existing order');
+$foreignStatus = call_route('checkout/online/status','POST',$onlineRequest,'',WINGS_BRIDGE_SECRET,$otherGuest);
+check($foreignStatus->data['order']===null, 'A guest cannot recover another session’s order');
+$guestOrder->payment_complete();
+$paid = call_route('checkout/online/status','POST',$onlineRequest,'',WINGS_BRIDGE_SECRET,$guest);
+check($paid->data['order']['paid'] && $paid->data['order']['payment_url']===null, 'WooCommerce payment completion removes the retry link');
+
+$accountQuote = call_route('checkout/online/quote','POST',$onlineInput,$accountToken);
+$accountPayment = call_route('checkout/online/order','POST',array('quote_id'=>$accountQuote->data['id']),$accountToken);
+$accountOrder = $GLOBALS['orders'][$GLOBALS['order_counter']];
+check($accountOrder->get_customer_id()===$accountId, 'Signed-in checkout associates the order with the authenticated Wings account');
+parse_str(parse_url($accountPayment->data['order']['payment_url'], PHP_URL_QUERY), $_GET);
+$GLOBALS['wp'] = (object) array('query_vars'=>array('order-pay'=>$accountOrder->get_id()));
+$caps = Wings_Commerce::pay_capability(array(),array('pay_for_order'),array('pay_for_order',0,$accountOrder->get_id()));
+check(!empty($caps['pay_for_order']), 'The bridge grant allows payment for the account order from the native WooCommerce page');
+check(Wings_Commerce::pay_capability(array(),array('view_order'),array('view_order',0,$accountOrder->get_id()))===array(), 'The bridge grant does not authorize unrelated capabilities');
+check(array_keys(Wings_Commerce::pay_gateways(WC()->payment_gateways()->payment_gateways()))===array('test_gateway'), 'The keyed pay page offers online gateways only');
+$_GET['key'] = 'incorrect';
+check(Wings_Commerce::pay_capability(array(),array('pay_for_order'),array('pay_for_order',0,$accountOrder->get_id()))===array(), 'Payment capability still requires the order key');
+unset($GLOBALS['wp']);
+$_GET = array();
+
 echo "\n".$passed." total WordPress checks passed.\n";

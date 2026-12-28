@@ -385,7 +385,7 @@ test("checkout layout fits the viewport", async ({ page }) => {
   await mockStore(page);
   await page.goto("/checkout");
   await expect(
-    page.getByRole("link", { name: /هماهنگی در واتس‌اپ/ }),
+    page.getByRole("heading", { name: "اطلاعات گیرنده و ارسال" }),
   ).toBeVisible();
   const width = await page.evaluate(() => ({
     page: document.documentElement.scrollWidth,
@@ -416,7 +416,7 @@ test("server routes reject foreign origins, arbitrary paths, and oversized JSON"
   expect(oversized.status()).toBe(413);
 });
 
-test("guest checkout fits the original design, groups repeated charms and shows manual payment details", async ({
+test("guest checkout preserves a custom design and pays after a WooCommerce quote", async ({
   page,
 }) => {
   await mockStore(page, false);
@@ -500,28 +500,6 @@ test("guest checkout fits the original design, groups repeated charms and shows 
   await expect(summary.getByText("Clover", { exact: true })).toHaveCount(1);
   await expect(summary.getByText("×۲", { exact: true })).toBeVisible();
   await expect(summary.getByText("۴۵٬۰۰۰ تومان", { exact: true }).last()).toBeVisible();
-  await expect(page.getByText("6221061222038228", { exact: true })).toBeVisible();
-  await expect(page.getByText("سما ناصری", { exact: true })).toBeVisible();
-  const whatsapp = page.getByRole("link", { name: /هماهنگی در واتس‌اپ 09376080574/ });
-  const post = summary.getByRole("radio", { name: /ارسال با پست/ });
-  const courier = summary.getByRole("radio", { name: /ارسال با پیک/ });
-  await expect(post).toBeChecked();
-  await expect(summary.getByText("۱۵۰٬۰۰۰ تومان", { exact: true })).toHaveCount(2);
-  await expect(summary.getByText("۱۹۵٬۰۰۰ تومان", { exact: true })).toBeVisible();
-  await expect(whatsapp).toHaveAttribute("href", /^https:\/\/wa\.me\/989376080574\?text=/);
-  const postMessage = new URL((await whatsapp.getAttribute("href"))!).searchParams.get("text");
-  expect(postMessage).toContain("ارسال با پست (۱۵۰٬۰۰۰ تومان)");
-  expect(postMessage).toContain("مبلغ کارت‌به‌کارت: ۱۹۵٬۰۰۰ تومان");
-
-  await courier.check();
-  await expect(summary.getByText("طبق کرایهٔ پیک، جداگانه")).toBeVisible();
-  await expect(summary.getByText("۱۹۵٬۰۰۰ تومان", { exact: true })).toHaveCount(0);
-  const courierMessage = new URL((await whatsapp.getAttribute("href"))!).searchParams.get("text");
-  expect(courierMessage).toContain("ارسال با پیک");
-  expect(courierMessage).toContain("مبلغ کارت‌به‌کارت: ۴۵٬۰۰۰ تومان");
-
-  await post.check();
-  await expect(summary.getByText("۱۹۵٬۰۰۰ تومان", { exact: true })).toBeVisible();
   expect(checkoutRequests).toEqual([]);
   const preview = summary.getByRole("img", { name: "پیش‌نمایش طرح" });
   await expect(preview).toBeVisible();
@@ -542,6 +520,104 @@ test("guest checkout fits the original design, groups repeated charms and shows 
   const style = await overlay.getAttribute("style");
   expect(style).toContain("rotate(-27.5deg)");
   expect(style).toContain("83.4583");
+
+  const quoteId = "a".repeat(48);
+  const gateway = "https://wordpress.example.test/checkout/order-pay/1001/?key=sample";
+  const requestBodies: Record<string, unknown>[] = [];
+  let paid = false;
+  await page.route("**/api/commerce/checkout/online/quote", (route) => {
+    const body = route.request().postDataJSON();
+    requestBodies.push(body);
+    const courier = body.shipping_methods[0] === "flat_rate:2";
+    return route.fulfill({
+      json: {
+        id: quoteId,
+        currency: "IRR",
+        subtotal: "450000",
+        discount: "0",
+        tax: "0",
+        shipping_total: courier ? "100000" : "1500000",
+        total: courier ? "550000" : "1950000",
+        shipping: [{
+          package: 0,
+          name: "بسته 1",
+          selected: courier ? "flat_rate:2" : "flat_rate:1",
+          rates: [
+            { id: "flat_rate:1", label: "ارسال با پست", cost: "1500000" },
+            { id: "flat_rate:2", label: "ارسال با پیک", cost: "100000" },
+          ],
+        }],
+        items: [],
+      },
+    });
+  });
+  const reply = () => ({
+    pending: false,
+    order: {
+      number: "1001",
+      payment_url: paid ? null : gateway,
+      status_label: paid ? "در حال انجام" : "در انتظار پرداخت",
+      paid,
+    },
+  });
+  await page.route("**/api/commerce/checkout/online/order", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ quote_id: quoteId });
+    return route.fulfill({ json: reply() });
+  });
+  await page.route("**/api/commerce/checkout/online/status", (route) =>
+    route.fulfill({ json: reply() }),
+  );
+  await page.route("https://wordpress.example.test/**", (route) =>
+    route.fulfill({ body: "WooCommerce order payment" }),
+  );
+
+  await page.getByLabel("نام", { exact: true }).fill("نیلوفر");
+  await page.getByLabel("نام خانوادگی").fill("احمدی");
+  await page.getByLabel("شماره موبایل").fill("۰۹۱۲۱۲۳۴۵۶۷");
+  await page.getByLabel("ایمیل دریافت رسید").fill("niloofar@example.com");
+  await page.getByLabel("استان", { exact: true }).selectOption("THR");
+  await page.getByLabel("شهر", { exact: true }).fill("تهران");
+  await page.getByLabel("آدرس پستی، خیابان و پلاک").fill("خیابان بهار، پلاک ۱۰");
+  await page.getByLabel("طبقه و واحد (اختیاری)").fill("واحد ۲");
+  await page.getByLabel("کد پستی ده‌رقمی").fill("۱۲۳۴۵۶۷۸۹۰");
+  await page.getByLabel("توضیح سفارش (اختیاری)").fill("بسته‌بندی هدیه");
+  await page.getByLabel("کد تخفیف (اختیاری)").fill("WINGS");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "محاسبه هزینه ارسال و جمع سفارش" }).click();
+
+  await expect(summary.getByText("۱۹۵٬۰۰۰ تومان", { exact: true })).toBeVisible();
+  expect(requestBodies[0]).toMatchObject({
+    email: "niloofar@example.com",
+    address: {
+      first_name: "نیلوفر",
+      last_name: "احمدی",
+      phone: "09121234567",
+      state: "THR",
+      city: "تهران",
+      address_1: "خیابان بهار، پلاک ۱۰",
+      address_2: "واحد ۲",
+      postcode: "1234567890",
+    },
+    note: "بسته‌بندی هدیه",
+    coupon: "WINGS",
+    terms: true,
+    shipping_methods: [],
+    items: [{ id: 10, quantity: 1, design: { version: 1 } }],
+  });
+  await summary.getByRole("radio", { name: /ارسال با پیک/ }).click();
+  await expect(summary.getByText("۵۵٬۰۰۰ تومان", { exact: true })).toBeVisible();
+  expect(requestBodies[1]).toMatchObject({ shipping_methods: ["flat_rate:2"] });
+
+  await page.getByRole("button", { name: "ثبت سفارش و رفتن به درگاه پرداخت" }).click();
+  await expect(page).toHaveURL(gateway);
+
+  await page.goto("/checkout");
+  await expect(page.getByRole("link", { name: "ادامهٔ پرداخت" })).toHaveAttribute("href", gateway);
+  paid = true;
+  await page.reload();
+  await expect(page.getByText("پرداخت سفارش تأیید شد.")).toBeVisible();
+  await page.getByRole("button", { name: "بازگشت به خرید" }).click();
+  await expect(page.getByText("سبد خرید شما خالی است.")).toBeVisible();
 });
 
 test("an outdated bridge does not block adding a design draft or lose it on reload", async ({

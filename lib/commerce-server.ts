@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { isAllowedRequestOrigin } from "./request-origin";
 import { isIP } from "node:net";
 export const sessionCookie = "wings_session";
+export const checkoutCookie = "wings_checkout";
 export const challengeCookie = "wings_otp";
 export const previewCookie = "wings_preview_phone";
 export const sessionAge = 7 * 24 * 60 * 60;
@@ -74,7 +75,7 @@ export async function bridge<T>(
   request: Request,
   method = "GET",
   body?: unknown,
-  authenticated = true,
+  authenticated: boolean | "optional" = true,
 ): Promise<T> {
   const base = process.env.WINGS_BRIDGE_URL;
   const key = process.env.WINGS_BRIDGE_SECRET;
@@ -94,7 +95,7 @@ export async function bridge<T>(
     throw new CommerceError("اتصال امن فروشگاه تنظیم نشده است.", 503);
   }
   const token = (await cookies()).get(sessionCookie)?.value;
-  if (authenticated && !token)
+  if (authenticated === true && !token)
     throw new CommerceError("برای ادامه وارد حساب خود شوید.", 401);
   // Configure only a header that the hosting proxy overwrites; default is a shared anonymous bucket.
   const ipHeader = process.env.TRUSTED_CLIENT_IP_HEADER;
@@ -120,6 +121,10 @@ if (
   if (process.env.APP_URL)
     headers["X-Wings-Storefront"] = new URL(process.env.APP_URL).origin;
   if (authenticated && token) headers["X-Wings-Session"] = token;
+  if (authenticated === "optional") {
+    const checkout = (await cookies()).get(checkoutCookie)?.value;
+    if (checkout) headers["X-Wings-Checkout"] = checkout;
+  }
   let response: Response;
   try {
     response = await fetch(url, {

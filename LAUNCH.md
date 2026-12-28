@@ -60,7 +60,7 @@ Copy the setting names from `.env.example` into the hosting secret manager. Run 
 
 Run `npm ci`, `npm audit`, `npm run lint`, `npm run test:commerce`, `npm run build`, and `npm run check:launch`. PHP is needed for `npm run test:wordpress` and `php tests/wordpress-commerce.php`; JavaScript tests only parse PHP syntax.
 
-On staging, run the Playwright suite against the running app using TEST_BASE_URL. Then test real SMS login/logout, two separate customers, order isolation, addresses, product variations, custom designs, stock changes, shipping, discounts, duplicate checkout retries and cancellation against the actual WordPress instance. Verify contact delivery and spam throttling. Existing checkout creates orders without online payment; confirm that this matches the launch requirements.
+On staging, run the Playwright suite against the running app using TEST_BASE_URL. Then test real SMS login/logout, two separate customers, order isolation, addresses, product variations, custom designs, stock changes, shipping, discounts, duplicate checkout retries and cancellation against the actual WordPress instance. Verify contact delivery and spam throttling. Test guest and signed-in checkout with the enabled WooCommerce gateway, including a confirmed payment and a cancelled attempt that can be resumed on the same WooCommerce order.
 
 Verify HTTPS/security headers on the deployed domain and that a cross-origin POST returns 403. Confirm oversized JSON returns 413 and missing/wrong JSON content type returns 415. Confirm unpublished products cannot be retrieved by slug. Do not treat mocked browser tests as proof that live SMS, fulfilment or payment integrations work.
 

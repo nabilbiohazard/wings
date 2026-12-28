@@ -20,6 +20,7 @@ const links = [
   { name: "درباره ما", href: "/about" },
   { name: "مجله وینگز", href: "/blog" },
   { name: "تماس با ما", href: "/contact" },
+  { name: "قوانین و مقررات", href: "/terms" },
 ];
 
 function CountBadge({ children, solid }: { children: number; solid: boolean }) {
@@ -439,16 +440,17 @@ export function Header() {
                   <Link
                     key={link.href}
                     href={link.href}
+                    aria-current={active ? "page" : undefined}
                     className={`
                       group
                       relative
                       flex h-full
                       items-center
-                      px-5
+                      whitespace-nowrap px-2
                       text-[14px]
                       font-bold
                       transition-all duration-300
-                      lg:px-10
+                      lg:px-5 xl:px-8 2xl:px-10
                       ${
                         active
                           ? solid
@@ -513,6 +515,7 @@ export function Header() {
       <div
         className={`
           fixed inset-0 z-90
+          overflow-y-auto overscroll-contain
           bg-white
           text-black
           transition-all duration-500
@@ -532,7 +535,7 @@ export function Header() {
           }
         `}
       >
-        <div className="flex min-h-screen flex-col px-6 pb-8 pt-36.25">
+        <div className="flex min-h-dvh flex-col px-6 pb-8 pt-36.25">
           {/* TOP LABEL */}
 
           <div className="flex items-center justify-between border-b border-black/8 pb-4">
@@ -555,6 +558,7 @@ export function Header() {
                 <Link
                   key={link.href}
                   href={link.href}
+                  aria-current={active ? "page" : undefined}
                   onClick={() => setMobileOpen(false)}
                   className="
                     group

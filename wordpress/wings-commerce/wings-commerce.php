@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Wings Commerce
- * Description: Private Next.js bridge for WooCommerce customer accounts, password or SMS login, and orders without online payment.
- * Version: 1.4.5
+ * Description: Private Next.js bridge for WooCommerce customer accounts, orders, and online checkout.
+ * Version: 1.4.6
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
  */
@@ -11,9 +11,10 @@ require_once __DIR__ . '/designs.php';
 require_once __DIR__ . '/charm-layouts.php';
 
 final class Wings_Commerce {
-    const VERSION = '1.4.5';
+    const VERSION = '1.4.6';
     private static $uid = 0;
     private static $session_key = '';
+    private static $checkout_owner = '';
     private static function setting($name) {
         return defined($name) ? constant($name) : get_option(strtolower($name), '');
     }
@@ -69,7 +70,7 @@ final class Wings_Commerce {
         }
         echo '<div class="wrap" dir="rtl"><h1>اتصال وینگز به ووکامرس</h1>';
         if ($notice) echo '<div class="notice notice-info"><p>' . esc_html($notice) . '</p></div>';
-        echo '<p>سفارش‌ها بدون پرداخت آنلاین و با وضعیت «در انتظار بررسی» ثبت می‌شوند. موجودی، تخفیف و روش ارسال از ووکامرس دریافت می‌شوند.</p>';
+        echo '<p>موجودی، تخفیف، روش ارسال و درگاه پرداخت آنلاین از تنظیمات ووکامرس دریافت می‌شوند.</p>';
         echo '<p>آدرس API برای تنظیم سایت: <code dir="ltr">' . esc_html(rest_url('wings/v1')) . '</code></p>';
         echo '<form method="post">'; wp_nonce_field('wings_settings'); echo '<table class="form-table">';
         echo '<tr><th><label for="WINGS_LOGIN_MODE">روش ورود مشتریان</label></th><td>';
@@ -169,7 +170,7 @@ final class Wings_Commerce {
         if ($hits > $max) self::error('تعداد درخواست‌ها زیاد است؛ کمی بعد تلاش کنید.', 429);
     }
     public static function permission($request) {
-        self::$uid = 0; self::$session_key = '';
+        self::$uid = 0; self::$session_key = ''; self::$checkout_owner = '';
         $secret = (string) self::setting('WINGS_BRIDGE_SECRET');
         if (strlen($secret) < 32 || !hash_equals($secret, (string) $request->get_header('X-Wings-Key'))) {
             return new WP_Error('wings_forbidden', 'دسترسی غیرمجاز است.', array('status' => 403));
@@ -182,6 +183,14 @@ final class Wings_Commerce {
         $path = $request->get_route();
         if (preg_match('#/auth/(options|login|register|forgot-password|reset-password|request|verify)$#', $path) || preg_match('#/products/\d+/variations$#', $path) || preg_match('#/designs/(prepare|catalogue)$#', $path) || substr($path, -10) === '/locations') return true;
         $token = (string) $request->get_header('X-Wings-Session');
+        $online = preg_match('#^/wings/v1/checkout/online/(quote|order|status)$#', $path);
+        if ($online && $token === '') {
+            $checkout = (string) $request->get_header('X-Wings-Checkout');
+            if (!preg_match('/^[a-f0-9]{64}$/', $checkout)) return new WP_Error('wings_checkout', 'نشست خرید معتبر نیست؛ دوباره تلاش کنید.', array('status' => 400));
+            self::$checkout_owner = 'guest:' . self::key($checkout);
+            wp_set_current_user(0);
+            return true;
+        }
         if (!preg_match('/^[a-f0-9]{64}$/', $token)) return new WP_Error('wings_auth', 'برای ادامه وارد حساب خود شوید.', array('status' => 401));
         self::$session_key = self::key('session:' . $token);
         $session = self::get(self::$session_key);
@@ -190,6 +199,7 @@ final class Wings_Commerce {
             return new WP_Error('wings_expired', 'نشست شما منقضی شده است؛ دوباره وارد شوید.', array('status' => 401));
         }
         self::$uid = $user->ID;
+        self::$checkout_owner = 'customer:' . self::$uid;
         wp_set_current_user(self::$uid);
         return true;
     }
@@ -202,6 +212,7 @@ final class Wings_Commerce {
             '/me' => 'GET,PATCH', '/addresses' => 'GET,POST', '/addresses/(?P<id>[a-f0-9-]{36})' => 'PATCH,DELETE',
             '/cart' => 'GET,PUT', '/orders' => 'GET', '/orders/(?P<id>\d+)' => 'GET',
             '/orders/(?P<id>\d+)/cancel' => 'POST', '/checkout/quote' => 'POST', '/checkout/order' => 'POST',
+            '/checkout/online/quote' => 'POST', '/checkout/online/order' => 'POST', '/checkout/online/status' => 'POST',
             '/locations' => 'GET', '/products/(?P<id>\d+)/variations' => 'GET',
             '/checkout/requests/(?P<request_id>[a-f0-9-]{36})' => 'GET',
             '/designs/prepare' => 'POST', '/designs/catalogue' => 'GET',
@@ -240,6 +251,21 @@ final class Wings_Commerce {
                     $result = array('item' => Wings_Designs::cart_item($lines[0])); break;
                 case 'checkout/quote': $result = self::lock('customer:' . self::$uid, function() use ($body) { return self::quote($body); }); break;
                 case 'checkout/order': $result = self::lock('customer:' . self::$uid, function() use ($body) { return self::place_order($body); }); break;
+                case 'checkout/online/quote':
+                    self::limit('checkout-quote:' . self::$checkout_owner, 30, 600);
+                    $result = self::lock(self::$checkout_owner, function() use ($body) { return self::quote($body, true); });
+                    break;
+                case 'checkout/online/order':
+                    self::limit('checkout-order:' . self::$checkout_owner, 10, 600);
+                    if (!self::$uid) self::limit('guest-checkout-order:' . self::client($request), 120, 600);
+                    $storefront = self::setting('WINGS_STOREFRONT_URL') ?: $request->get_header('X-Wings-Storefront');
+                    $result = self::lock(self::$checkout_owner, function() use ($body, $storefront) { return self::place_order($body, true, $storefront); });
+                    break;
+                case 'checkout/online/status':
+                    $result = self::lock(self::$checkout_owner, function() use ($body) {
+                        return self::online_result(self::get(self::online_order_key($body['quote_id'] ?? '')));
+                    });
+                    break;
                 default:
                     if (preg_match('#^addresses/([a-f0-9-]{36})$#', $path, $match)) $result = self::addresses($body, $request->get_method(), $match[1]);
                     elseif (preg_match('#^checkout/requests/([a-f0-9-]{36})$#', $path, $match)) {
@@ -265,9 +291,12 @@ final class Wings_Commerce {
         if (!is_string($value)) return '';
         return function_exists('mb_substr') ? mb_substr(sanitize_text_field($value), 0, $length) : substr(sanitize_text_field($value), 0, $length);
     }
+    private static function digits($value) {
+        return strtr($value, array('۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9'));
+    }
     private static function phone($value) {
         if (!is_string($value)) self::error('شماره موبایل معتبر وارد کنید.');
-        $phone = strtr((string) $value, array('۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9'));
+        $phone = self::digits($value);
         $phone = preg_replace('/[\s()\-]/', '', $phone);
         $phone = preg_replace('/^(?:\+98|0098|98)(?=9)/', '0', $phone);
         if (!preg_match('/^09\d{9}$/', $phone)) self::error('شماره موبایل معتبر وارد کنید.');
@@ -555,6 +584,7 @@ final class Wings_Commerce {
         foreach (array('label','first_name','last_name','state','city','address_1') as $field) if (!$result[$field]) self::error('همه فیلدهای ضروری آدرس را تکمیل کنید.');
         $states = WC()->countries->get_states('IR');
         if (!isset($states[$result['state']])) self::error('استان انتخاب‌شده معتبر نیست.');
+        $result['postcode'] = self::digits($result['postcode']);
         if (!preg_match('/^\d{10}$/', $result['postcode'])) self::error('کد پستی باید ده رقم باشد.');
         return $result;
     }
@@ -671,19 +701,28 @@ final class Wings_Commerce {
         }
         return array('variations' => $result, 'attributes' => $attributes, 'defaults' => (object) $defaults);
     }
-    private static function cart_for_checkout($input) {
+    private static function cart_for_checkout($input, $online = false) {
         $items = self::clean_items($input['items'] ?? null);
         if (!$items) self::error('سبد خرید خالی است.');
-        $address = null;
-        foreach (self::address_list() as $item) if ($item['id'] === ($input['address_id'] ?? '')) $address = $item;
-        if (!$address) self::error('یک آدرس معتبر برای ارسال انتخاب کنید.');
-        $address = array_merge($address, self::clean_address($address));
-        $profile = self::customer();
-        if (!$profile['email'] || !is_email($profile['email'])) self::error('ابتدا ایمیل خود را در بخش اطلاعات حساب تکمیل کنید.');
+        if ($online) {
+            if (($input['terms'] ?? null) !== true) self::error('قوانین خرید را تأیید کنید.');
+            $recipient = $input['address'] ?? null;
+            if (!is_array($recipient)) self::error('آدرس ارسال را وارد کنید.');
+            $address = self::clean_address(array_merge($recipient, array('label' => 'آدرس سفارش')));
+            $email = self::text($input['email'] ?? '', 100);
+            if (!is_email($email)) self::error('ایمیل معتبر وارد کنید.');
+        } else {
+            $address = null;
+            foreach (self::address_list() as $item) if ($item['id'] === ($input['address_id'] ?? '')) $address = $item;
+            if (!$address) self::error('یک آدرس معتبر برای ارسال انتخاب کنید.');
+            $address = array_merge($address, self::clean_address($address));
+            $email = self::customer()['email'];
+            if (!$email || !is_email($email)) self::error('ابتدا ایمیل خود را در بخش اطلاعات حساب تکمیل کنید.');
+        }
         wc_maybe_define_constant('WOOCOMMERCE_CHECKOUT', true);
         wc_load_cart();
-        if ((string) WC()->session->get_customer_id() !== (string) self::$uid && is_callable(array(WC()->session, 'init_session_cookie'))) WC()->session->init_session_cookie();
-        if ((string) WC()->session->get_customer_id() !== (string) self::$uid) self::error('نشست خرید فروشگاه تنظیم نشده است.', 503);
+        if (self::$uid && (string) WC()->session->get_customer_id() !== (string) self::$uid && is_callable(array(WC()->session, 'init_session_cookie'))) WC()->session->init_session_cookie();
+        if (self::$uid && (string) WC()->session->get_customer_id() !== (string) self::$uid) self::error('نشست خرید فروشگاه تنظیم نشده است.', 503);
         wc_clear_notices();
         // WooCommerce lazily restores its saved cart on the first get_cart().
         // Finish that restoration before clearing it; otherwise add_to_cart()
@@ -698,7 +737,7 @@ final class Wings_Commerce {
             WC()->customer->{'set_billing_' . $field}($address[$field]);
             WC()->customer->{'set_shipping_' . $field}($address[$field]);
         }
-        WC()->customer->set_billing_phone($address['phone']); WC()->customer->set_billing_email($profile['email']);
+        WC()->customer->set_billing_phone($address['phone']); WC()->customer->set_billing_email($email);
         if (is_callable(array(WC()->customer, 'set_shipping_phone'))) WC()->customer->set_shipping_phone($address['phone']);
         WC()->customer->set_calculated_shipping(true);
         $selected = $input['shipping_methods'] ?? array();
@@ -746,9 +785,11 @@ final class Wings_Commerce {
             'discount' => wc_format_decimal($cart->get_discount_total(), wc_get_price_decimals()), 'shipping_total' => wc_format_decimal($cart->get_shipping_total(), wc_get_price_decimals()),
             'tax' => wc_format_decimal($cart->get_total_tax(), wc_get_price_decimals()), 'total' => $cart->get_total('edit'), 'shipping' => $shipping, 'items' => array());
         foreach ($cart->get_cart() as $line) $totals['items'][] = array('name' => $line['data']->get_name(), 'quantity' => $line['quantity'], 'total' => wc_format_decimal($line['line_total'], wc_get_price_decimals()));
-        $input = array('items' => $items, 'address_id' => $address['id'], 'coupon' => $coupon,
-            'shipping_methods' => array_column($shipping, 'selected'), 'note' => self::text($input['note'] ?? '', 1000));
-        return array('totals' => $totals, 'input' => $input, 'address' => $address, 'email' => $profile['email']);
+        $input = array('items' => $items, 'coupon' => $coupon,
+            'shipping_methods' => array_column($shipping, 'selected', 'package'), 'note' => self::text($input['note'] ?? '', 1000));
+        if ($online) $input += array('address' => $address, 'email' => $email, 'terms' => true);
+        else $input['address_id'] = $address['id'];
+        return array('totals' => $totals, 'input' => $input, 'address' => $address, 'email' => $email);
     }
     private static function checkout_terms($data) {
         // Compare the purchased items and selected delivery terms, rather than
@@ -773,19 +814,27 @@ final class Wings_Commerce {
     private static function checkout_fingerprint($data) {
         return self::key(wp_json_encode(self::checkout_terms($data)));
     }
-    private static function quote($body) {
-        $data = self::cart_for_checkout($body);
+    private static function quote($body, $online = false) {
+        $data = self::cart_for_checkout($body, $online);
         $id = bin2hex(random_bytes(24));
-        self::put(self::key('quote:' . $id), array('uid' => self::$uid, 'input' => $data['input'], 'terms' => self::checkout_terms($data), 'fingerprint' => self::checkout_fingerprint($data)), 600);
+        self::put(self::key('quote:' . $id), array('uid' => self::$uid, 'owner' => $online ? self::$checkout_owner : '', 'input' => $data['input'], 'terms' => self::checkout_terms($data), 'fingerprint' => self::checkout_fingerprint($data)), 600);
         return array_merge($data['totals'], array('id' => $id, 'bridge_version' => self::VERSION));
     }
-    private static function place_order($body) {
+    private static function online_order_key($quote_id) {
+        if (!is_string($quote_id) || !preg_match('/^[a-f0-9]{48}$/', $quote_id)) self::error('درخواست سفارش معتبر نیست.');
+        return self::key('online-order:' . self::$checkout_owner . ':' . $quote_id);
+    }
+    private static function place_order($body, $online = false, $storefront = '') {
         $quote_id = $body['quote_id'] ?? '';
         $idempotency = $body['idempotency_key'] ?? '';
-        if (!is_string($quote_id) || !preg_match('/^[a-f0-9]{48}$/', $quote_id) || !is_string($idempotency) || !preg_match('/^[a-f0-9-]{36}$/', $idempotency)) self::error('درخواست سفارش معتبر نیست.');
-        $idem_key = self::key('order:' . self::$uid . ':' . $idempotency);
+        if ($online) $idem_key = self::online_order_key($quote_id);
+        else {
+            if (!is_string($quote_id) || !preg_match('/^[a-f0-9]{48}$/', $quote_id) || !is_string($idempotency) || !preg_match('/^[a-f0-9-]{36}$/', $idempotency)) self::error('درخواست سفارش معتبر نیست.');
+            $idem_key = self::key('order:' . self::$uid . ':' . $idempotency);
+        }
         $existing = self::get($idem_key);
         if ($existing) {
+            if ($online) return self::online_result($existing);
             if ($existing['data']['quote'] !== $quote_id) self::error('شناسه درخواست قبلاً استفاده شده است.', 409);
             if (!empty($existing['data']['order_id'])) {
                 $order = self::owned_order($existing['data']['order_id']);
@@ -795,8 +844,8 @@ final class Wings_Commerce {
             self::error('این درخواست قبلاً دریافت شده است؛ سفارش‌ها را بررسی کنید یا با پشتیبانی تماس بگیرید.', 409);
         }
         $quote_key = self::key('quote:' . $quote_id); $quote = self::get($quote_key);
-        if (!$quote || (int) $quote['data']['uid'] !== self::$uid) self::error('پیش‌فاکتور منقضی شده است؛ دوباره محاسبه کنید.', 409);
-        $data = self::cart_for_checkout($quote['data']['input']);
+        if (!$quote || (int) $quote['data']['uid'] !== (int) self::$uid || ($quote['data']['owner'] ?? '') !== ($online ? self::$checkout_owner : '')) self::error('پیش‌فاکتور منقضی شده است؛ دوباره محاسبه کنید.', 409);
+        $data = self::cart_for_checkout($quote['data']['input'], $online);
         if (!hash_equals($quote['data']['fingerprint'], self::checkout_fingerprint($data))) {
             $before = $quote['data']['terms'] ?? null; $after = self::checkout_terms($data); $changed = array();
             if (is_array($before)) {
@@ -813,15 +862,22 @@ final class Wings_Commerce {
             }
             self::error($changed ? 'تغییر در ' . implode('، ', $changed) . '؛ دوباره محاسبه کنید. (نسخه ' . self::VERSION . ')' : 'پیش‌فاکتور مربوط به نسخه قبلی است؛ دوباره محاسبه کنید. (نسخه ' . self::VERSION . ')', 409);
         }
+        if ($online && (float) $data['totals']['total'] > 0 && !self::online_gateways(WC()->payment_gateways()->payment_gateways())) {
+            self::error('درگاه پرداخت آنلاین موقتاً در دسترس نیست.', 503);
+        }
         $posted = array('payment_method' => '', 'shipping_method' => $data['input']['shipping_methods'], 'ship_to_different_address' => 1,
             'order_comments' => $data['input']['note'], 'billing_email' => $data['email'], 'billing_phone' => $data['address']['phone'], 'shipping_phone' => $data['address']['phone']);
+        if ($online) $posted['terms'] = 1;
         foreach (array('first_name','last_name','country','state','city','address_1','address_2','postcode') as $field) {
             $posted['billing_' . $field] = $data['address'][$field]; $posted['shipping_' . $field] = $data['address'][$field];
         }
         // Honor required/validated fields added by WooCommerce extensions; do not silently skip them.
         $errors = new WP_Error();
-        foreach (WC()->checkout()->get_checkout_fields() as $fieldset) foreach ($fieldset as $name => $field) {
-            if (!empty($field['required']) && empty($posted[$name])) $errors->add('required', 'اطلاعات ضروری سفارش کامل نیست: ' . wp_strip_all_tags($field['label'] ?? $name));
+        foreach (WC()->checkout()->get_checkout_fields() as $group => $fieldset) {
+            if ($online && $group === 'account') continue;
+            foreach ($fieldset as $name => $field) {
+                if (!empty($field['required']) && empty($posted[$name])) $errors->add('required', 'اطلاعات ضروری سفارش کامل نیست: ' . wp_strip_all_tags($field['label'] ?? $name));
+            }
         }
         do_action('woocommerce_after_checkout_validation', $posted, $errors);
         if ($errors->has_errors()) self::error(wp_strip_all_tags($errors->get_error_message()));
@@ -844,7 +900,21 @@ final class Wings_Commerce {
             self::error('ثبت سفارش تکمیل نشد؛ نتیجه درخواست و موجودی را بررسی کنید.', 409);
         }
         $order = wc_get_order($order_id);
-        if (!$order || (int) $order->get_customer_id() !== self::$uid) self::error('ثبت سفارش نیاز به بررسی پشتیبانی دارد.', 500);
+        if (!$order || (int) $order->get_customer_id() !== (int) self::$uid) self::error('ثبت سفارش نیاز به بررسی پشتیبانی دارد.', 500);
+        if ($online) {
+            $order->update_meta_data('_wings_online_checkout', 'yes');
+            $return_url = rtrim((string) $storefront, '/') . '/checkout';
+            $url = wp_parse_url($return_url);
+            if (($url['scheme'] ?? '') === 'https' && !empty($url['host']) && !isset($url['user']) && !isset($url['pass']) && !isset($url['query']) && !isset($url['fragment'])) {
+                $order->update_meta_data('_wings_checkout_return', esc_url_raw($return_url, array('https')));
+            }
+            $order->save();
+            do_action('woocommerce_checkout_order_processed', $order_id, $posted, $order);
+            if ((float) $order->get_total() <= 0) $order->payment_complete();
+            self::put($idem_key, array('quote' => $quote_id, 'order_id' => $order_id, 'phase' => 'complete'), 30 * DAY_IN_SECONDS);
+            self::remove($quote_key);
+            return self::online_result(self::get($idem_key));
+        }
         $order->set_created_via('wings');
         $order->set_payment_method('wings_manual'); $order->set_payment_method_title('ثبت سفارش بدون پرداخت آنلاین');
         $order->save();
@@ -864,6 +934,58 @@ final class Wings_Commerce {
         WC()->cart->empty_cart();
         self::remove($quote_key);
         return array('order' => self::order_data($order));
+    }
+    private static function online_result($record) {
+        if (!$record) return array('order' => null, 'pending' => false);
+        $id = (int) ($record['data']['order_id'] ?? 0);
+        if (!$id || ($record['data']['phase'] ?? '') !== 'complete') return array('order' => null, 'pending' => true);
+        $order = self::owned_order($id);
+        $url = null;
+        if ($order->needs_payment()) {
+            $url = $order->get_checkout_payment_url();
+            if ($order->get_customer_id()) {
+                // The Wings session is separate from the WordPress login. Allow this URL to pay only this order.
+                $grant = bin2hex(random_bytes(24));
+                self::put(self::key('pay:' . $grant), array('order_id' => $id), 1800);
+                $url = add_query_arg('wings_pay', $grant, $url);
+            }
+        }
+        return array('pending' => false, 'order' => array(
+            'number' => $order->get_order_number(), 'status_label' => wc_get_order_status_name($order->get_status()),
+            'paid' => $order->is_paid(), 'payment_url' => $url,
+        ));
+    }
+    private static function online_gateways($gateways) {
+        return array_filter($gateways, function($gateway) {
+            return $gateway->enabled === 'yes' && !in_array($gateway->id, array('bacs', 'cheque', 'cod', 'wings_manual'), true);
+        });
+    }
+    private static function order_pay_context() {
+        global $wp;
+        $id = (int) ($wp->query_vars['order-pay'] ?? 0);
+        $key = $_GET['key'] ?? '';
+        if (!$id || !is_string($key)) return null;
+        $order = wc_get_order($id);
+        if (!$order || $order->get_meta('_wings_online_checkout') !== 'yes' || !hash_equals($order->get_order_key(), wp_unslash($key))) return null;
+        return $order;
+    }
+    public static function pay_gateways($gateways) {
+        return self::order_pay_context() ? self::online_gateways($gateways) : $gateways;
+    }
+    public static function pay_capability($caps, $requested, $args) {
+        if (($args[0] ?? '') !== 'pay_for_order' || !empty($caps['pay_for_order'])) return $caps;
+        $grant = $_GET['wings_pay'] ?? '';
+        if (!is_string($grant) || !preg_match('/^[a-f0-9]{48}$/', $grant)) return $caps;
+        $order = self::order_pay_context();
+        if (!$order || !$order->needs_payment() || (int) ($args[2] ?? 0) !== $order->get_id()) return $caps;
+        $proof = self::get(self::key('pay:' . $grant));
+        if ((int) ($proof['data']['order_id'] ?? 0) === $order->get_id()) $caps['pay_for_order'] = true;
+        return $caps;
+    }
+    public static function checkout_return_link($id) {
+        $order = wc_get_order($id);
+        $url = $order ? $order->get_meta('_wings_checkout_return') : '';
+        if ($url) echo '<p><a class="button" href="' . esc_url($url) . '">مشاهدهٔ وضعیت سفارش در وینگز</a></p>';
     }
     private static function owned_order($id) {
         $order = wc_get_order($id);
@@ -914,6 +1036,9 @@ register_deactivation_hook(__FILE__, function() { wp_clear_scheduled_hook('wings
 add_action('wings_cleanup', array('Wings_Commerce', 'cleanup'));
 add_action('rest_api_init', array('Wings_Commerce', 'routes'));
 add_action('admin_menu', array('Wings_Commerce', 'admin_menu'));
+add_filter('woocommerce_available_payment_gateways', array('Wings_Commerce', 'pay_gateways'), 100);
+add_filter('user_has_cap', array('Wings_Commerce', 'pay_capability'), 20, 3);
+add_action('woocommerce_thankyou', array('Wings_Commerce', 'checkout_return_link'));
 add_action('woocommerce_checkout_create_order_line_item', array('Wings_Designs', 'order_meta'), 10, 4);
 add_action('woocommerce_after_order_itemmeta', array('Wings_Designs', 'admin_preview'), 10, 3);
 add_action('before_woocommerce_init', function() {

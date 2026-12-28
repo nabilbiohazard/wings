@@ -100,7 +100,7 @@ export function CartView({ onClose, standalone = false }: { onClose: () => void;
         </strong>
       </div>
       <p className="text-xs leading-6 text-[#8b777d]">
-        مبلغ نهایی و هزینهٔ ارسال در واتس‌اپ هماهنگ می‌شود.
+        مبلغ نهایی و هزینهٔ ارسال پیش از پرداخت در صفحهٔ ثبت سفارش نمایش داده می‌شود.
       </p>
       {error && (
         <p className="commerce-error" role="alert">

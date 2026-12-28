@@ -1,7 +1,9 @@
 import { cookies } from "next/headers";
+import { randomBytes } from "node:crypto";
 import {
   bridge,
   challengeCookie,
+  checkoutCookie,
   CommerceError,
   cookieOptions,
   failure,
@@ -26,6 +28,9 @@ const allowed: Record<string, string[]> = {
   orders: ["GET"],
   "checkout/quote": ["POST"],
   "checkout/order": ["POST"],
+  "checkout/online/quote": ["POST"],
+  "checkout/online/order": ["POST"],
+  "checkout/online/status": ["POST"],
   locations: ["GET"],
   cart: ["GET", "PUT"],
   "designs/prepare": ["POST"],
@@ -55,6 +60,7 @@ async function handle(request: Request, context: Context) {
       );
     }
     const previewLogin = previewLoginEnabled();
+    const onlineCheckout = /^checkout\/online\/(quote|order|status)$/.test(path);
     const authenticated =
       !path.startsWith("products/") &&
       !path.startsWith("designs/") &&
@@ -211,6 +217,11 @@ async function handle(request: Request, context: Context) {
       method === "GET" || method === "DELETE"
         ? undefined
         : await readBody(request, 524288);
+    if (onlineCheckout && !/^[a-f0-9]{64}$/.test(jar.get(checkoutCookie)?.value ?? ""))
+      jar.set(checkoutCookie, randomBytes(32).toString("hex"), {
+        ...cookieOptions,
+        maxAge: sessionAge,
+      });
     const query = new URL(request.url).searchParams;
     const hasStoreCharms = (value: unknown) => {
       const design = value as
@@ -277,8 +288,12 @@ async function handle(request: Request, context: Context) {
       request,
       method,
       body,
-      authenticated,
-    );
+      onlineCheckout ? "optional" : authenticated,
+    ).catch((error) => {
+      if (onlineCheckout && error instanceof CommerceError && error.status === 404)
+        throw new CommerceError("برای فعال‌شدن پرداخت آنلاین، افزونهٔ وینگز در وردپرس باید به‌روزرسانی شود.", 503);
+      throw error;
+    });
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return failure(error);
