@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import Image from "next/image";
 import { useDraggable } from "@dnd-kit/core";
 import { Plus } from "lucide-react";
@@ -31,6 +31,15 @@ interface PaletteCharmProps {
   onAdd: (charm: CharmData) => void;
 }
 
+const compactPriceFormatter = new Intl.NumberFormat("en-US", {
+  useGrouping: false,
+  maximumFractionDigits: 3,
+});
+
+function compactPrice(price: number) {
+  return `${compactPriceFormatter.format(price / 1000)} t`;
+}
+
 function ColorAddButton({
   charm,
   color,
@@ -52,8 +61,9 @@ function ColorAddButton({
     : /نقره|silver/i.test(color)
       ? "silver"
       : undefined;
-  const price = showPrice && charm.price !== undefined
-    ? `${persianNumber(charm.price)} تومان`
+  const amount = showPrice ? charm.price : undefined;
+  const price = amount !== undefined
+    ? `${persianNumber(amount)} تومان`
     : undefined;
 
   return (
@@ -63,13 +73,22 @@ function ColorAddButton({
       {...attributes}
       {...listeners}
       data-tone={tone}
+      aria-label={[`افزودن ${charm.colorChoice?.name ?? charm.name}`, color, price]
+        .filter(Boolean)
+        .join("، ")}
       title={price ? `${color} · ${price}` : color}
       disabled={charm.available === false}
       onClick={onAdd}
     >
-      <span className="sr-only">افزودن {charm.colorChoice?.name} </span>
       <span className={styles.colorLabel}>{color}</span>
-      {price && <small>{price}</small>}
+      {amount !== undefined && (
+        <>
+          <small className={styles.fullOptionPrice}>{price}</small>
+          <small className={styles.compactOptionPrice} dir="ltr">
+            {compactPrice(amount)}
+          </small>
+        </>
+      )}
     </button>
   );
 }
@@ -83,6 +102,9 @@ export function PaletteCharm({
   singleCharm = false,
 }: PaletteCharmProps) {
   const [previewId, setPreviewId] = useState<string>();
+  const [colorChoicesOpen, setColorChoicesOpen] = useState(false);
+  const colorChoicesId = useId();
+  const colorToggleRef = useRef<HTMLButtonElement>(null);
   const charm =
     choices.find((item) => item.id === selectedCharmId) ??
     choices.find((item) => item.id === previewId) ??
@@ -99,6 +121,11 @@ export function PaletteCharm({
     disabled: charm.available === false,
   });
 
+  function closeColorChoices() {
+    setColorChoicesOpen(false);
+    colorToggleRef.current?.focus({ preventScroll: true });
+  }
+
   return (
     <article className={styles.charmItem}>
       <div
@@ -111,6 +138,12 @@ export function PaletteCharm({
           <span className={styles.countBadge}>
             {count.toLocaleString("fa-IR")} عدد
           </span>
+        )}
+        {charm.price !== undefined && (
+          <div className={styles.mobilePrice} title={`${persianNumber(charm.price)} تومان`}>
+            <span dir="ltr" aria-hidden="true">{compactPrice(charm.price)}</span>
+            <span className="sr-only">{persianNumber(charm.price)} تومان</span>
+          </div>
         )}
 
         <button
@@ -153,20 +186,45 @@ export function PaletteCharm({
         )}
       </div>
       {hasColors ? (
-        <div className={styles.colorActions} role="group" aria-label={`افزودن ${name} بر اساس رنگ`}>
-          {choices.map((item) => (
-            <ColorAddButton
-              key={item.id}
-              charm={item}
-              color={item.colorChoice?.color ?? item.name}
-              showPrice={showColorPrices}
-              onAdd={() => {
-                setPreviewId(item.id);
-                onAdd(item);
-              }}
-            />
-          ))}
-        </div>
+        <>
+          <button
+            type="button"
+            ref={colorToggleRef}
+            className={styles.mobileColorToggle}
+            aria-label={`افزودن ${name}؛ انتخاب رنگ`}
+            aria-controls={colorChoicesId}
+            aria-expanded={colorChoicesOpen}
+            onClick={() => setColorChoicesOpen((open) => !open)}
+          >
+            <Plus size={15} aria-hidden="true" />
+          </button>
+          <div
+            id={colorChoicesId}
+            className={styles.colorActions}
+            role="group"
+            aria-label={`افزودن ${name} بر اساس رنگ`}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && colorChoicesOpen) {
+                event.stopPropagation();
+                closeColorChoices();
+              }
+            }}
+          >
+            {choices.map((item) => (
+              <ColorAddButton
+                key={item.id}
+                charm={item}
+                color={item.colorChoice?.color ?? item.name}
+                showPrice={showColorPrices}
+                onAdd={() => {
+                  setPreviewId(item.id);
+                  if (colorChoicesOpen) closeColorChoices();
+                  onAdd(item);
+                }}
+              />
+            ))}
+          </div>
+        </>
       ) : (
         <div className={styles.cardActions}>
           <button

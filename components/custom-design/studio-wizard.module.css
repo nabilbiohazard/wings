@@ -1051,22 +1051,8 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
   }
-  .collection [data-charm-image] {
-    height: 65px;
-  }
   .collection article h3 {
-    height: 28px;
     font-size: 9px;
-  }
-  .collection article p {
-    font-size: 9px;
-  }
-  .collection article {
-    --charm-action-height: 2.25rem;
-  }
-  .collection article button[class*="addButton"] {
-    padding: 6px;
-    font-size: 10px;
   }
   .review {
     display: flex;
@@ -1253,19 +1239,7 @@
   .wizard .collection > div > div:first-child {
     padding: 6px;
   }
-  .collection [data-charm-image] {
-    height: 42px;
-  }
   .collection article h3 {
-    height: 16px;
     font-size: 8px;
-    margin-block: 2px;
-  }
-  .collection article p {
-    font-size: 8px;
-  }
-  .collection article {
-    --charm-action-height: 2rem;
-    gap: 4px;
   }
 }

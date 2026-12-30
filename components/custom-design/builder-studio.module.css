@@ -1425,6 +1425,115 @@
   line-height: 1;
 }
 
+.mobileColorToggle,
+.mobilePrice,
+.colorActions .compactOptionPrice {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .charmItem {
+    position: relative;
+  }
+
+  .charmImage {
+    height: auto;
+    aspect-ratio: 1;
+    max-block-size: 150px;
+  }
+
+  .charmCard h3 {
+    height: auto;
+    min-height: 27px;
+    margin: auto 0 0;
+    padding-block-start: 5px;
+    padding-inline-end: 30px;
+    text-align: start;
+  }
+
+  .charmPrice,
+  .colorActions .fullOptionPrice {
+    display: none;
+  }
+
+  .mobilePrice {
+    display: block;
+    position: absolute;
+    inset-block-start: 5px;
+    inset-inline-end: 5px;
+    z-index: 1;
+    padding: 3px 5px;
+    border: 1px solid #ecdee4;
+    border-radius: 999px;
+    background: #fffaf8;
+    color: #654553;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+    pointer-events: none;
+  }
+
+  .cardActions,
+  .mobileColorToggle {
+    position: absolute;
+    inset-block-end: 2px;
+    inset-inline-end: 2px;
+    width: 34px;
+    height: 34px;
+    z-index: 2;
+  }
+
+  .cardActions .addButton,
+  .mobileColorToggle {
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    color: #fff;
+  }
+
+  .cardActions .addButton::before,
+  .mobileColorToggle::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .cardActions .addButton svg,
+  .mobileColorToggle svg {
+    position: relative;
+  }
+
+  .cardActions .addButton > span {
+    display: none;
+  }
+
+  .colorActions {
+    display: none;
+    position: absolute;
+    inset-inline: 5px;
+    inset-block-end: 37px;
+    z-index: 3;
+    height: 38px;
+    box-shadow: 0 3px 12px #653d5040;
+  }
+
+  .mobileColorToggle[aria-expanded="true"] + .colorActions {
+    display: grid;
+  }
+
+  .colorActions .compactOptionPrice {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
 .choosePositionButton {
   width: 38px;
   flex-shrink: 0;
