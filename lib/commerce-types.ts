@@ -262,6 +262,25 @@ export function money(value: string | number, currency = "IRR") {
   return `${new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 }).format(toToman(value, currency))} ${unit}`;
 }
 
+const orderDateFormatter = new Intl.DateTimeFormat("fa-IR", {
+  calendar: "persian",
+  numberingSystem: "arabext",
+  timeZone: "UTC",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+export function formatOrderDate(value: string) {
+  // The commerce bridge serializes the order's local calendar day in the ISO prefix.
+  const day = value?.split("T", 1)[0];
+  const date = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day) {
+    return "—";
+  }
+  return orderDateFormatter.format(date);
+}
+
 export function variationPriceRange(variations: Variation[]) {
   const priced = variations.filter(({ price }) =>
     typeof price === "string" && price.trim() !== "" && Number.isFinite(Number(price)) && Number(price) >= 0,

@@ -16,6 +16,7 @@ import {
   cartKey,
   validCart,
   money,
+  formatOrderDate,
   variationPriceRange,
   cartPayload,
 } from "../lib/commerce-types.ts";
@@ -206,6 +207,14 @@ test("variable product price collapses equal prices and prefers in-stock models"
   assert.equal(variationPriceRange([soldOut, unpriced]), money(150000));
   assert.equal(variationPriceRange([unpriced, { ...gold, price: "NaN" }]), undefined);
   assert.equal(variationPriceRange([{ ...gold, price: "0" }]), money(0));
+});
+
+test("order dates preserve the WooCommerce calendar day across midnight", () => {
+  assert.equal(formatOrderDate("2025-03-20T23:59:00+00:00"), "۱۴۰۳/۱۲/۳۰");
+  assert.equal(formatOrderDate("2025-03-21T00:00:00+00:00"), "۱۴۰۴/۰۱/۰۱");
+  assert.equal(formatOrderDate("2025-03-21T00:00:00+03:30"), "۱۴۰۴/۰۱/۰۱");
+  assert.equal(formatOrderDate("2025-02-30T00:00:00+00:00"), "—");
+  assert.equal(formatOrderDate(""), "—");
 });
 
 test("WordPress plugin parses with the declared PHP 7.4 minimum", () => {

@@ -39,6 +39,10 @@ function wp_hash($v) { return hash_hmac('sha256', $v, 'test-salt'); }
 function wp_strip_all_tags($v) { return strip_tags($v); }
 function wp_parse_url($v,$component=-1){return parse_url($v,$component);}
 function wp_unslash($v){return stripslashes($v);}
+function is_admin() { return $GLOBALS['is_admin'] ?? false; }
+function esc_html($value) { return htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); }
+function esc_attr($value) { return esc_html($value); }
+function esc_url($value) { return esc_attr($value); }
 function add_query_arg($key,$value,$url){return $url . (strpos($url,'?') === false ? '?' : '&') . http_build_query(array($key=>$value));}
 function esc_url_raw($v, $protocols = array()) { return filter_var($v, FILTER_VALIDATE_URL) ? $v : ''; }
 function wp_set_current_user($uid) { $GLOBALS['current_user'] = $uid; }
@@ -503,6 +507,39 @@ check($placed->data['order']['items'][0]['design']['charms'][0]['rotation']===-2
 check(!empty($placed->data['order']['items'][1]['design_component']),'Charm order lines link to their design');
 $stored=json_decode($GLOBALS['orders'][1002]->values['items'][0]->get_meta('_wings_design'),true);
 check($stored['charms'][1]['x']===95 && $stored['charms'][1]['rotation']===180,'Order metadata keeps manufacturing coordinates independent of browser saved designs');
+$hiddenOrderMeta = apply_filters('woocommerce_hidden_order_itemmeta', array('_product_id'));
+check($hiddenOrderMeta === array('_product_id', '_wings_design', '_wings_design_component'),
+    'WooCommerce hides raw design metadata from the order item display');
+$layoutItem = new FakeItem();
+$layoutDesign = $stored;
+$layoutDesign['charms'] = array();
+foreach (array(
+    array('Right', 540, 300, 90),
+    array('Top', 300, 65, -180),
+    array('Bottom', 300, 590, 32),
+    array('Left', 35, 300, -90),
+) as [$name, $x, $y, $rotation]) {
+    $charm = $stored['charms'][0];
+    $charm['charm']['name'] = $name;
+    $layoutDesign['charms'][] = array_replace($charm, array('x'=>$x, 'y'=>$y, 'rotation'=>$rotation));
+}
+$layoutItem->add_meta_data('_wings_design', wp_json_encode($layoutDesign));
+$charmMeta = (object) array('key'=>'چارم‌های طرح');
+check(apply_filters('woocommerce_order_item_display_meta_value', 'Original', $charmMeta, $layoutItem)==='Original',
+    'The storefront retains its normal design attribution');
+$GLOBALS['is_admin'] = true;
+$charmList = apply_filters('woocommerce_order_item_display_meta_value', 'Original', $charmMeta, $layoutItem);
+check(strpos($charmList, '<li>Left</li><li>Bottom</li><li>Right</li><li>Top</li>') !== false,
+    'Order admin lists individual charms counterclockwise from the left');
+check(apply_filters('woocommerce_order_item_display_meta_value', 'Component', $charmMeta, new FakeItem())==='Component',
+    'An individual charm line retains its own metadata display');
+ob_start();
+do_action('woocommerce_after_order_itemmeta', 0, $layoutItem, null);
+$designPreview = ob_get_clean();
+$GLOBALS['is_admin'] = false;
+check(preg_match('/aspect-ratio:(\d+) \/ (\d+)/', $designPreview, $frameSize) && (int) $frameSize[2] > 800 &&
+    strpos($designPreview, 'rotate(32.000000deg)') !== false && substr_count($designPreview, '<img ')===5,
+    'The preview includes room for charms extending below the canvas and keeps all saved rotations');
 echo "\n".$passed." total WordPress checks passed.\n";
 
 // Presentation-only differences must not invalidate an unchanged purchase.

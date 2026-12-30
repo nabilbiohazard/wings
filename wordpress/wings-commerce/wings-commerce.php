@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Wings Commerce
  * Description: Private Next.js bridge for WooCommerce customer accounts, orders, and online checkout.
- * Version: 1.4.11
+ * Version: 1.4.14
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
  */
@@ -11,7 +11,7 @@ require_once __DIR__ . '/designs.php';
 require_once __DIR__ . '/charm-layouts.php';
 
 final class Wings_Commerce {
-    const VERSION = '1.4.11';
+    const VERSION = '1.4.14';
     private static $uid = 0;
     private static $session_key = '';
     private static $checkout_owner = '';
@@ -1252,6 +1252,12 @@ add_filter('woocommerce_get_return_url', array('Wings_Commerce', 'bankiti_return
 add_filter('user_has_cap', array('Wings_Commerce', 'pay_capability'), 20, 3);
 add_action('woocommerce_thankyou', array('Wings_Commerce', 'checkout_return_link'));
 add_action('woocommerce_checkout_create_order_line_item', array('Wings_Designs', 'order_meta'), 10, 4);
+add_filter('woocommerce_hidden_order_itemmeta', function($hidden_keys) {
+    $hidden_keys[] = '_wings_design';
+    $hidden_keys[] = '_wings_design_component';
+    return $hidden_keys;
+});
+add_filter('woocommerce_order_item_display_meta_value', array('Wings_Designs', 'admin_charm_order'), 10, 3);
 add_action('woocommerce_after_order_itemmeta', array('Wings_Designs', 'admin_preview'), 10, 3);
 add_action('before_woocommerce_init', function() {
     if (class_exists('\Automattic\WooCommerce\Utilities\FeaturesUtil')) {

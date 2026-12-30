@@ -2,6 +2,8 @@
 defined('ABSPATH') || exit;
 
 final class Wings_Designs {
+    private const CANVAS_SIZE = 600;
+    private const CHARM_WIDTH_PERCENT = 49;
     private static $charm_terms = null;
     public static function catalogue() {
         return json_decode(file_get_contents(__DIR__ . '/charm-catalogue.json'), true) ?: array();
@@ -215,20 +217,95 @@ final class Wings_Designs {
             $item->add_meta_data('چارم‌های طرح', $values['wings_component_names'], true);
         }
     }
+    private static function order_design($item) {
+        $design = json_decode((string) $item->get_meta('_wings_design', true), true);
+        return ($design['version'] ?? null) === 1 ? $design : null;
+    }
+
+    public static function admin_charm_order($value, $meta, $item) {
+        if ($meta->key !== 'چارم‌های طرح' || !is_admin()) return $value;
+        $design = self::order_design($item);
+        if (empty($design['charms'])) return $value;
+
+        $charms = array_values($design['charms']);
+        $indices = array_keys($charms);
+        $center = self::CANVAS_SIZE / 2;
+        $angles = array_map(static function($charm) use ($center) {
+            // Start at nine o'clock and walk through the bottom of the canvas.
+            return fmod(M_PI - atan2($charm['y'] - $center, $charm['x'] - $center), 2 * M_PI);
+        }, $charms);
+        array_multisort($angles, SORT_ASC, SORT_NUMERIC, $indices, SORT_ASC, SORT_NUMERIC, $charms);
+
+        $list = '<small>از سمت چپ، پادساعت‌گرد</small><ol dir="rtl" style="list-style-type:decimal;margin:0;padding:0 1.5em 0 0">';
+        foreach ($charms as $charm) {
+            $list .= '<li>' . esc_html($charm['charm']['name']) . '</li>';
+        }
+        return $list . '</ol>';
+    }
+
+    private static function charm_attachment($charm) {
+        $legacy = array('clover'=>array(57,30),'pink-dress'=>array(51,32),'cocktail'=>array(47,33),'ice-cream'=>array(50,33),'travel'=>array(51,30),'tennis'=>array(51,23),'chocolate'=>array(43,41),'gold-dress'=>array(51,32),'shrimp'=>array(49,29),'fashion'=>array(52,30));
+        $fallback = $legacy[$charm['id']] ?? array(50, 30);
+        return array(
+            (float) ($charm['attachment']['x'] ?? $fallback[0]),
+            (float) ($charm['attachment']['y'] ?? $fallback[1]),
+        );
+    }
+
+    private static function preview_frame($charms) {
+        $left = $top = 0;
+        $right = $bottom = self::CANVAS_SIZE;
+        $size = self::CANVAS_SIZE * self::CHARM_WIDTH_PERCENT / 100;
+
+        // Fit the original canvas and each image's corners after rotation about its attachment.
+        foreach ($charms as $charm) {
+            list($anchor_x, $anchor_y) = self::charm_attachment($charm['charm']);
+            $offset_x = $size * $anchor_x / 100;
+            $offset_y = $size * $anchor_y / 100;
+            $radians = deg2rad($charm['rotation']);
+            $cosine = cos($radians);
+            $sine = sin($radians);
+
+            foreach (array(-$offset_x, $size - $offset_x) as $dx) {
+                foreach (array(-$offset_y, $size - $offset_y) as $dy) {
+                    $x = $charm['x'] + $dx * $cosine - $dy * $sine;
+                    $y = $charm['y'] + $dx * $sine + $dy * $cosine;
+                    $left = min($left, $x);
+                    $top = min($top, $y);
+                    $right = max($right, $x);
+                    $bottom = max($bottom, $y);
+                }
+            }
+        }
+
+        $padding = 12;
+        $left = floor($left) - $padding;
+        $top = floor($top) - $padding;
+        return array($left, $top, ceil($right) + $padding - $left, ceil($bottom) + $padding - $top);
+    }
+
     public static function admin_preview($item_id, $item, $product) {
         if (!is_admin()) return;
-        $design = json_decode((string) $item->get_meta('_wings_design', true), true);
-        if (!$design || ($design['version'] ?? null) !== 1) return;
+        $design = self::order_design($item);
+        if (!$design) return;
         $origin = $design['asset_origin'] ?? '';
         $url = function($image) use ($origin) {return strpos($image, '/') === 0 ? $origin . $image : $image;};
-        $anchors = array('clover'=>array(57,30),'pink-dress'=>array(51,32),'cocktail'=>array(47,33),'ice-cream'=>array(50,33),'travel'=>array(51,30),'tennis'=>array(51,23),'chocolate'=>array(43,41),'gold-dress'=>array(51,32),'shrimp'=>array(49,29),'fashion'=>array(52,30));
-        echo '<div style="margin:16px 0"><strong>طرح دقیق مشتری (بوم ۶۰۰ × ۶۰۰)</strong><div style="position:relative;width:300px;max-width:100%;aspect-ratio:1;overflow:hidden;background:white;border:1px solid #eee;border-radius:12px">';
-        echo '<img alt="محصول پایه طرح" src="' . esc_url($url($design['product']['image'])) . '" style="position:absolute;width:100%;height:100%;object-fit:contain">';
+        list($left, $top, $width, $height) = self::preview_frame($design['charms']);
+        $frame_style = sprintf('position:relative;width:%dpx;max-width:100%%;aspect-ratio:%d / %d;overflow:hidden;background:white;box-shadow:inset 0 0 0 1px #eee;border-radius:12px', $width, $width, $height);
+        $canvas_style = sprintf('position:absolute;width:%F%%;left:%F%%;top:%F%%;aspect-ratio:1', 100 * self::CANVAS_SIZE / $width, -100 * $left / $width, -100 * $top / $height);
+        echo '<div style="margin:16px 0"><strong>طرح دقیق مشتری (بوم ۶۰۰ × ۶۰۰)</strong>';
+        echo '<div class="wings-order-design-frame" dir="ltr" style="' . esc_attr($frame_style) . '">';
+        echo '<div class="wings-order-design-canvas" style="' . esc_attr($canvas_style) . '">';
+        echo '<img alt="محصول پایه طرح" src="' . esc_url($url($design['product']['image'])) . '" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain">';
         foreach ($design['charms'] as $charm) {
-            $anchor = isset($charm['charm']['attachment']) ? array($charm['charm']['attachment']['x'], $charm['charm']['attachment']['y']) : ($anchors[$charm['charm']['id']] ?? array(50,30));
-            $style = 'position:absolute;width:49%;aspect-ratio:1;left:' . ((float)$charm['x']/6) . '%;top:' . ((float)$charm['y']/6) . '%;transform:translate(-'.$anchor[0].'%, -'.$anchor[1].'%) rotate('.(float)$charm['rotation'].'deg);transform-origin:'.$anchor[0].'% '.$anchor[1].'%;';
-            echo '<img alt="' . esc_attr($charm['charm']['name']) . '" src="' . esc_url($url($charm['charm']['image'])) . '" style="' . esc_attr($style) . 'object-fit:contain">';
+            list($anchor_x, $anchor_y) = self::charm_attachment($charm['charm']);
+            $style = sprintf(
+                'position:absolute;width:%d%%;aspect-ratio:1;left:%F%%;top:%F%%;transform:translate(%F%%, %F%%) rotate(%Fdeg);transform-origin:%F%% %F%%;object-fit:contain',
+                self::CHARM_WIDTH_PERCENT, 100 * $charm['x'] / self::CANVAS_SIZE, 100 * $charm['y'] / self::CANVAS_SIZE,
+                -$anchor_x, -$anchor_y, $charm['rotation'], $anchor_x, $anchor_y
+            );
+            echo '<img alt="' . esc_attr($charm['charm']['name']) . '" src="' . esc_url($url($charm['charm']['image'])) . '" style="' . esc_attr($style) . '">';
         }
-        echo '</div><details><summary>جزئیات ساخت و چیدمان</summary><pre dir="ltr" style="white-space:pre-wrap">' . esc_html(wp_json_encode($design, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)) . '</pre></details></div>';
+        echo '</div></div><details><summary>جزئیات ساخت و چیدمان</summary><pre dir="ltr" style="white-space:pre-wrap">' . esc_html(wp_json_encode($design, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)) . '</pre></details></div>';
     }
 }

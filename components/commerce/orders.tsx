@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { commerce } from "@/lib/commerce-client";
-import { money } from "@/lib/commerce-types";
+import { formatOrderDate, money } from "@/lib/commerce-types";
 import type { Order } from "@/lib/commerce-types";
 import { useCommerce } from "./provider";
 import {
@@ -182,7 +182,7 @@ export function OrderList({ overview = false }: { overview?: boolean } = {}) {
                 <div>
                   <h3 className="font-medium">سفارش #{order.number}</h3>
                   <p className="mt-2 text-xs text-[#8b777d]">
-                    {new Date(order.created).toLocaleDateString("fa-IR")}
+                    {formatOrderDate(order.created)}
                   </p>
                 </div>
                 <span
@@ -293,7 +293,7 @@ export function OrderDetail({ id }: { id: string }) {
         </span>
       </div>
       <p className="text-sm text-[#8b777d]">
-        تاریخ ثبت: {new Date(order.created).toLocaleDateString("fa-IR")} ·{" "}
+        تاریخ ثبت: {formatOrderDate(order.created)} ·{" "}
         {order.payment_title}
       </p>
       {["pending", "on-hold", "processing", "completed"].includes(
@@ -406,7 +406,7 @@ export function OrderDetail({ id }: { id: string }) {
               >
                 <p>{note.note}</p>
                 <time className="text-xs text-[#8b777d]">
-                  {new Date(note.created).toLocaleDateString("fa-IR")}
+                  {formatOrderDate(note.created)}
                 </time>
               </li>
             ))}
