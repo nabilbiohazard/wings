@@ -8,10 +8,10 @@ const collectionCards = [
   {
     id: "charms",
     number: "01",
-    name: "انگشتر و چارم",
-    english: "RINGS & CHARMS",
+    name: "چارم",
+    english: "CHARMS",
     tagline: "جزئیاتی کوچک با حضوری فراموش‌نشدنی",
-    image: "/images/collection-rings.webp",
+    image: "/images/collection-charms.webp",
   },
   {
     id: "necklace",

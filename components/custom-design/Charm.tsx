@@ -52,6 +52,9 @@ function ColorAddButton({
     : /نقره|silver/i.test(color)
       ? "silver"
       : undefined;
+  const price = showPrice && charm.price !== undefined
+    ? `${persianNumber(charm.price)} تومان`
+    : undefined;
 
   return (
     <button
@@ -60,14 +63,13 @@ function ColorAddButton({
       {...attributes}
       {...listeners}
       data-tone={tone}
+      title={price ? `${color} · ${price}` : color}
       disabled={charm.available === false}
       onClick={onAdd}
     >
       <span className="sr-only">افزودن {charm.colorChoice?.name} </span>
-      <span>{color}</span>
-      {showPrice && charm.price !== undefined && (
-        <small>{persianNumber(charm.price)} تومان</small>
-      )}
+      <span className={styles.colorLabel}>{color}</span>
+      {price && <small>{price}</small>}
     </button>
   );
 }

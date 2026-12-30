@@ -17,22 +17,6 @@ const categories = [
 
 type CategoryId = (typeof categories)[number]["id"];
 
-function baseCategory(
-  product: DesignProduct,
-): Exclude<CategoryId, "all"> | undefined {
-  const { kind } = designRules(product);
-  if (kind === "bracelet" || kind === "necklace") return kind;
-
-  const labels = [
-    product.name,
-    product.category,
-    ...(product.categories ?? []).flatMap(({ name, slug }) => [name, slug]),
-  ];
-  return labels.some((label) => /گوش[\s\u200c_-]*واره|earring/i.test(label))
-    ? "earring"
-    : undefined;
-}
-
 export function StudioProducts({
   products,
   selected,
@@ -53,7 +37,7 @@ export function StudioProducts({
     .map((product) => ({
       product,
       image: product.productImage ?? product.image,
-      kind: baseCategory(product),
+      kind: designRules(product).kind,
     }))
     .filter(
       ({ product, kind }) =>
@@ -120,7 +104,7 @@ export function StudioProducts({
                 )}
               </div>
               <div className={styles.productInfo}>
-                {kind && (
+                {kind !== "other" && (
                   <small>{categories.find(({ id }) => id === kind)?.label}</small>
                 )}
                 <h2>{product.name}</h2>

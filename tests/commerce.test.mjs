@@ -67,13 +67,18 @@ test("shop collection filters match WooCommerce slugs and category names", () =>
     category: "new-arrivals",
     categories: [{ id: 8, slug: "b-collection", name: "دستبند" }],
   };
-  const ring = { category: "rings" };
+  const ring = {
+    category: "new-arrivals",
+    categories: [{ id: 9, slug: "rings", name: "انگشتر" }],
+  };
   const charm = { category: encodeURIComponent("چارم‌ها") };
 
   assert.equal(matchesProductCategory(necklace, "necklace"), true);
   assert.equal(matchesProductCategory(bracelet, "bracelet"), true);
   assert.equal(matchesProductCategory(bracelet, "b-collection"), true);
-  assert.equal(matchesProductCategory(ring, "charms"), true);
+  assert.equal(matchesProductCategory(ring, "rings"), true);
+  assert.equal(matchesProductCategory(ring, "charms"), false);
+  assert.equal(matchesProductCategory(charm, "rings"), false);
   assert.equal(matchesProductCategory(charm, "charms"), true);
   assert.equal(matchesProductCategory(charm, "چارم‌ها"), true);
   assert.equal(matchesProductCategory(bracelet, "charms"), false);

@@ -24,7 +24,7 @@ export function isCustomizable(
   const text = `${product.name} ${product.category} ${product.categories?.map((item) => `${item.name} ${item.slug}`).join(" ") || ""}`;
   if (/لباس|پوشاک|clothing|apparel|\bdress\b|\bshirt\b/i.test(text))
     return false;
-  return /گردنبند|دستبند|گوشواره|necklace|bracelet|earring/i.test(text);
+  return designRules(product).kind !== "other";
 }
 
 export function toDesignProduct(product: Product, acceptsMiddleCharms = false): DesignProduct {
@@ -44,9 +44,9 @@ export function toDesignProduct(product: Product, acceptsMiddleCharms = false): 
     productImage: product.image,
     price: product.price,
     category:
-      rules.kind === "other"
-        ? (product.categories?.[0]?.name ?? product.category)
-        : rules.label,
+      rules.kind === "necklace" || rules.kind === "bracelet"
+        ? rules.label
+        : (product.categories?.[0]?.name ?? product.category),
     categories: product.categories,
     isInStock: product.isInStock,
     hasOptions: product.hasOptions,

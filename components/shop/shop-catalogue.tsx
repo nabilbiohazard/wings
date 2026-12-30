@@ -323,27 +323,28 @@ export function ShopCatalogue({
       </nav>
       <header className={styles.hero}>
         <div className={styles.heroCopy}>
-          <p className={styles.eyebrow}>
-            <span /> THE WINGS BOUTIQUE
+          <p className={styles.heroEyebrow} lang="en" dir="ltr">
+            THE WINGS BOUTIQUE
           </p>
-          <h1>
-            یک انتخاب کوچک،
-            <br />
+          <h1 className={styles.heroTitle}>
+            <span>یک انتخاب کوچک،</span>{" "}
             <span>برای حالِ خوب تو.</span>
           </h1>
           <p className={styles.heroDescription}>
             از قطعه‌ای برای هر روز تا چارمی با یک دنیا معنا؛ اینجا چیزی پیدا کن
             که کمی بیشتر شبیه توست.
           </p>
-          <a href="#shop-products" className={styles.heroLink}>
-            کشف انتخاب‌های وینگز{" "}
-            <span>
-              <ArrowDown size={17} />
-            </span>
-          </a>
-          <span className={styles.heroEnglish} lang="en" dir="ltr">
-            Your next little favorite.
-          </span>
+          <div className={styles.heroActions}>
+            <a href="#shop-products" className={styles.heroLink}>
+              کشف انتخاب‌های وینگز{" "}
+              <span aria-hidden="true">
+                <ArrowDown size={16} />
+              </span>
+            </a>
+            <p className={styles.heroEnglish} lang="en" dir="ltr">
+              Your next little favorite.
+            </p>
+          </div>
         </div>
         <div className={styles.heroArt}>
           {heroSlides.map((slide, index) => <Image
@@ -400,6 +401,8 @@ export function ShopCatalogue({
                   <><circle cx="16" cy="17" r="11" /><circle cx="16" cy="6" r="2" /><path d="m8 9 2 2m12-2-2 2M5 17h3m16 0h3M8 25l2-2m12 2-2-2M16 25v3" /></>
                 ) : item.id === "earrings" ? (
                   <><path d="M10 4v5m12-5v5" /><ellipse cx="10" cy="18" rx="5" ry="9" /><ellipse cx="22" cy="18" rx="5" ry="9" /></>
+                ) : item.id === "rings" ? (
+                  <><path d="m11 7 3-3h4l3 3-5 5Z" /><circle cx="16" cy="20" r="8" /></>
                 ) : (
                   <><circle cx="16" cy="5" r="3" /><path d="m16 10 4 6 7 1-5 5 1 7-7-3-7 3 1-7-5-5 7-1Z" /></>
                 )}
@@ -410,13 +413,13 @@ export function ShopCatalogue({
           </button>
         ))}
         <Link href="/custom-design" className={styles.customCategory}>
-          <Sparkles size={23} strokeWidth={1.2} />
-          <span>
-            انتخاب بعدی را
-            <br />
-            <strong>خودت بساز.</strong>
+          <span className={styles.customCategoryCopy}>
+            <span>انتخاب بعدی را</span>
+            <strong>خودت بساز</strong>
           </span>
-          <ArrowUpLeft size={18} />
+          <span className={styles.customCategoryArrow} aria-hidden="true">
+            <ArrowUpLeft size={15} strokeWidth={1.6} />
+          </span>
         </Link>
       </div>
       <div id="shop-products" className={styles.toolbar}>

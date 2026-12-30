@@ -6,8 +6,12 @@ export const categories = [
   { id: "necklace", name: "گردنبند", english: "Necklaces", tagline: "نزدیک به قلبت", image: "/images/collection-necklaces.png" },
   { id: "bracelet", name: "دستبند", english: "Bracelets", tagline: "همراه لحظه‌های تو", image: "/images/collection-bracelets.png" },
   { id: "earrings", name: "گوشواره", english: "Earrings", tagline: "یک درخشش کوچک", image: "/images/collection-earrings-new.png" },
-  { id: "charms", name: "انگشتر و چارم", english: "Rings & Charms", tagline: "داستان خودت را بساز", image: "/images/collection-charms-new.png" },
+  { id: "rings", name: "انگشتر", english: "Rings", tagline: "درخشش در هر اشاره", image: "/images/collection-rings.webp" },
+  { id: "charms", name: "چارم", english: "Charms", tagline: "داستان خودت را بساز", image: "/images/collection-charms.webp" },
 ];
+
+const charmAliases = ["charm", "charms", "چارم", "چارم‌ها"];
+const ringAliases = ["ring", "rings", "انگشتر", "انگشترها"];
 
 export const homeProductCategories = [
   { id: "all", name: "همه", aliases: [] },
@@ -21,8 +25,8 @@ export const homeProductCategories = [
     name: "دستبند",
     aliases: ["bracelet", "bracelets", "دستبند", "دستبندها", "دستبند خودت بساز"],
   },
-  { id: "charms", name: "چارم", aliases: ["charm", "charms", "چارم", "چارم‌ها"] },
-  { id: "rings", name: "انگشتر", aliases: ["ring", "rings", "انگشتر", "انگشترها"] },
+  { id: "charms", name: "چارم", aliases: charmAliases },
+  { id: "rings", name: "انگشتر", aliases: ringAliases },
   { id: "earrings", name: "گوشواره", aliases: ["earring", "earrings", "گوشواره", "گوشواره‌ها"] },
 ] as const;
 
@@ -30,7 +34,8 @@ const categoryAliases = new Map([
   ["necklace", ["necklace", "necklaces", "گردنبند", "گردنبندها"]],
   ["bracelet", ["bracelet", "bracelets", "دستبند", "دستبندها"]],
   ["earrings", ["earring", "earrings", "گوشواره", "گوشواره‌ها"]],
-  ["charms", ["charms", "charm", "rings", "ring", "چارم", "چارم‌ها", "انگشتر", "انگشتر و چارم"]],
+  ["rings", ringAliases],
+  ["charms", charmAliases],
 ]);
 
 function decodeCategory(value: string) {

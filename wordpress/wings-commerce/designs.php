@@ -11,23 +11,27 @@ final class Wings_Designs {
         $text = $product->get_name();
         foreach (wp_get_post_terms($product->get_id(), 'product_cat') as $term) $text .= ' ' . $term->name . ' ' . urldecode($term->slug);
         if (preg_match('/لباس|پوشاک|clothing|apparel|\bdress\b|\bshirt\b/iu', $text)) return false;
-        return (bool) preg_match('/گردنبند|دستبند|گوشواره|necklace|bracelet|earring/iu', $text);
+        return (bool) preg_match('/گردنبند|دستبند|گوش[\s\x{200C}_-]*واره|necklace|bracelet|earring/iu', $text);
     }
     private static function fail($message, $status = 400) { throw new RuntimeException($message, $status); }
     public static function rules($product) {
         $terms = wp_get_post_terms($product->get_id(), 'product_cat');
         if (is_wp_error($terms)) self::fail('دریافت دسته‌بندی محصول انجام نشد.', 503);
-        $categories = array(); $text = '';
+        $categories = array(); $labels = '';
         foreach ($terms as $term) {
             $categories[] = array('id' => (int) $term->term_id, 'name' => $term->name, 'slug' => $term->slug);
-            $text .= ' ' . $term->name . ' ' . urldecode($term->slug);
+            $labels .= ' ' . $term->name . ' ' . urldecode($term->slug);
         }
-        $text = str_replace(array('ي', 'ك'), array('ی', 'ک'), $text);
-        $text = preg_replace('/[\s\x{200C}_-]+/u', ' ', $text);
-        if (!preg_match('/گردنبند|دستبند|necklace|bracelet/iu', $text)) $text .= ' ' . $product->get_name();
-        $kind = preg_match('/گردنبند|necklace/iu', $text) ? 'necklace' : (preg_match('/دستبند|bracelet/iu', $text) ? 'bracelet' : 'other');
-        $single = $kind !== 'necklace' && (bool) preg_match('/تک\s*چارم|single\s*charm|one\s*charm/iu', $text);
-        return array('kind' => $kind, 'single' => $single, 'categories' => $categories,
+        $labels = str_replace(array('ي', 'ك'), array('ی', 'ک'), $labels);
+        $labels = preg_replace('/[\s\x{200C}_-]+/u', ' ', $labels);
+        $name = preg_replace('/[\s\x{200C}_-]+/u', ' ', $product->get_name());
+        $text = preg_match('/گردنبند|دستبند|گوش\s*واره|necklace|bracelet|earring/iu', $labels) ? $labels : "$name $labels";
+        if (preg_match('/گردنبند|necklace/iu', $text)) $kind = 'necklace';
+        elseif (preg_match('/دستبند|bracelet/iu', $text)) $kind = 'bracelet';
+        elseif (preg_match('/گوش\s*واره|earring/iu', $text)) $kind = 'earring';
+        else $kind = 'other';
+        $single = $kind !== 'necklace' && (bool) preg_match('/تک\s*چارم|single\s*charm|one\s*charm/iu', $kind === 'earring' ? "$name $labels" : $text);
+        return array('kind' => $kind, 'upright' => $kind === 'necklace' || $kind === 'earring', 'single' => $single, 'categories' => $categories,
             'label' => ($kind === 'necklace' ? 'گردنبند' : ($kind === 'bracelet' ? 'دستبند' : 'محصول')) . ($single ? ' تک‌چارم' : ' چندچارم'),
             'anchor' => $kind === 'necklace' ? array('x' => 300, 'y' => 578, 'rotation' => 0) : ($kind === 'bracelet' && $single ? array('x' => 298, 'y' => 472, 'rotation' => 0) : array('x' => 289, 'y' => 516, 'rotation' => 0)));
     }
@@ -140,7 +144,7 @@ final class Wings_Designs {
             $used_slots[$match] = true;
             $slot = $layout['slots'][$match];
             $item['x'] = $slot['x']; $item['y'] = $slot['y'];
-            $item['rotation'] = $rules['kind'] === 'necklace'
+            $item['rotation'] = $rules['upright']
                 ? 0
                 : ($slot['rotation'] ?? rad2deg(atan2($slot['y'] - 300, $slot['x'] - 300)) - 90);
             $instances[$instance] = true; $product = self::linked($id); $pid = $product->get_id();

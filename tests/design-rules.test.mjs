@@ -13,6 +13,7 @@ test("single-charm categories only restrict bracelets among necklaces and bracel
       categories: [{ name, slug: encodeURIComponent(name) }],
     };
     assert.equal(designRules(base).kind, kind);
+    assert.equal(designRules(base).upright, kind === "necklace");
     assert.equal(designRules(base).single, false);
     const single = {
       ...base,
@@ -42,6 +43,25 @@ test("single-charm categories only restrict bracelets among necklaces and bracel
       "Current categories override a misleading product name",
     );
   }
+});
+
+test("earrings hang upright with Persian names and encoded category slugs", () => {
+  for (const product of [
+    { name: "گوشواره مدل جدید", category: "" },
+    { name: "مدل جدید", category: "گوش‌واره‌ها" },
+    {
+      name: "New",
+      category: "all",
+      categories: [{ name: "", slug: encodeURIComponent("گوش-واره") }],
+    },
+    { name: "New", category: "earrings" },
+    { name: "گردنبند", category: "earrings" },
+  ]) {
+    const rules = designRules(product);
+    assert.equal(rules.kind, "earring");
+    assert.equal(rules.upright, true);
+  }
+  assert.equal(designRules({ name: "single charm", category: "earrings" }).single, true);
 });
 
 test("encoded and English category slugs and legacy snapshots remain usable", () => {

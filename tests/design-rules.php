@@ -27,6 +27,10 @@ foreach (array('necklace' => 'گردنبند', 'bracelet' => 'دستبند') as 
     check(array_column($clean, 'rotation')===($kind === 'necklace' ? array(0, 0) : array(-27.5, 180.0)),
         $kind.' uses the correct angles at off-center attachment points');
 }
+$GLOBALS['product_terms'][10] = array((object) array('term_id'=>202,'name'=>'','slug'=>urlencode('گوش-واره')));
+$clean = Wings_Designs::clean($design, $GLOBALS['products'][10], 1)['snapshot']['charms'];
+check(array_column($clean, 'x') === array(300.25, 95.0), 'Earrings keep both charm attachment positions');
+check(array_column($clean, 'rotation') === array(0, 0), 'Earrings keep charms upright with and without a configured slot angle');
 unset($GLOBALS['product_terms'][10]);
 
 // Storefront data is advisory. Preparation and checkout read current product tags.

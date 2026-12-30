@@ -25,19 +25,24 @@ export function designRules(product: CategorizedProduct) {
       ...(product.categories ?? []).flatMap((item) => [item.name, item.slug]),
     ].join(" "),
   );
-  const text = /گردنبند|دستبند|necklace|bracelet/.test(categories)
+  const name = normalize(product.name);
+  const text = /گردنبند|دستبند|گوش\s*واره|necklace|bracelet|earring/.test(categories)
     ? categories
-    : normalize(product.name + " " + categories);
+    : `${name} ${categories}`;
   const kind = /گردنبند|necklace/.test(text)
     ? "necklace"
     : /دستبند|bracelet/.test(text)
       ? "bracelet"
-      : "other";
+      : /گوش\s*واره|earring/.test(text)
+        ? "earring"
+        : "other";
   const single =
-    kind !== "necklace" && /تک\s*چارم|single\s*charm|one\s*charm/.test(text);
+    kind !== "necklace" &&
+    /تک\s*چارم|single\s*charm|one\s*charm/.test(kind === "earring" ? `${name} ${categories}` : text);
   const label = kind === "necklace" ? "گردنبند" : kind === "bracelet" ? "دستبند" : "محصول";
   return {
     kind,
+    upright: kind === "necklace" || kind === "earring",
     single,
     label: single ? `${label} تک‌چارم` : label,
     anchor:

@@ -1212,6 +1212,8 @@
 }
 
 .charmItem {
+  --charm-action-height: 2.75rem;
+  --charm-action-radius: 10px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -1315,19 +1317,24 @@
   pointer-events: none;
 }
 
+.cardActions,
+.colorActions {
+  block-size: var(--charm-action-height);
+  flex-shrink: 0;
+}
+
 .cardActions {
   display: flex;
   gap: 8px;
-  flex-shrink: 0;
   margin-top: 0;
   align-items: center;
   justify-content: space-between;
 }
 
 .cardActions button {
-  min-height: 44px;
+  block-size: 100%;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--charm-action-radius);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1352,32 +1359,37 @@
 
 .colorActions {
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  border: 1px solid #e6d9df;
-  border-radius: 11px;
+  border-radius: var(--charm-action-radius);
   overflow: hidden;
-  flex-shrink: 0;
+  font-size: 11px;
+  line-height: 1.05;
 }
 
 .colorActions button {
   display: grid;
   align-content: center;
-  justify-items: center;
-  gap: 2px;
-  min-height: 44px;
-  padding: 4px 2px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 2px;
+  border-block: 1px solid #e6d9df;
+  border-inline-end: 1px solid #e6d9df;
   background: #f4e9ef;
   color: #713e53;
-  font-size: 11px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
   text-align: center;
   touch-action: pan-y;
   user-select: none;
 }
 
-.colorActions button + button {
+.colorActions button:first-child {
   border-inline-start: 1px solid #e6d9df;
+}
+
+.colorLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .colorActions button[data-tone="gold"] {
@@ -1404,7 +1416,13 @@
 }
 
 .colorActions small {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-size: 9px;
+  line-height: 1;
 }
 
 .choosePositionButton {
@@ -2047,11 +2065,7 @@
   .workspaceOpen .charmPrice {
     padding-block: 3px;
   }
-  .workspaceOpen .cardActions {
-    flex-shrink: 0;
-  }
   .workspaceOpen .addButton {
-    min-height: 44px;
     padding: 8px 4px;
     font-size: 11px !important;
     border-radius: 10px;
@@ -2287,6 +2301,8 @@
   color: #fff;
 }
 .studio .charmItem {
+  --charm-action-height: 2.25rem;
+  --charm-action-radius: 11px;
   padding: 7px;
   gap: 8px;
   background: #fff;
@@ -2335,16 +2351,10 @@
   line-height: 1.55;
 }
 .studio .colorActions button {
-  font-size: 0.8125rem;
   font-weight: 600;
 }
-.studio .colorActions small {
-  font-size: 0.75rem;
-}
 .studio .addButton {
-  min-height: 36px;
   border: 1px solid #e9d9e0;
-  border-radius: 11px;
   background: #f4e9ef;
   color: #82435d;
   box-shadow: none;
@@ -2816,7 +2826,7 @@
   .studio .workspaceOpen .charmImage {
     aspect-ratio: 1.5;
   }
-  .studio .workspaceOpen .addButton {
-    min-height: 40px;
+  .studio .workspaceOpen .charmItem {
+    --charm-action-height: 2.5rem;
   }
 }

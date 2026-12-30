@@ -24,7 +24,7 @@ function snapshot(): SavedDesign[] {
         charm && typeof charm.instanceId === "string" && Number.isFinite(charm.x) && Number.isFinite(charm.y) && Number.isFinite(charm.rotation) &&
         charm.charm && typeof charm.charm.id === "string" && typeof charm.charm.name === "string" && typeof charm.charm.image === "string"),
     )).map((design) => {
-      if (designRules(design.product).kind !== "necklace") return design;
+      if (!designRules(design.product).upright) return design;
       return {
         ...design,
         charms: design.charms.map((charm) => ({ ...charm, rotation: 0 })),
